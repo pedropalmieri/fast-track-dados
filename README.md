@@ -101,7 +101,7 @@ python3 -m src.piloto_databricks
 
 O piloto coleta uma página de 100 trabalhos por ano de 2023 a 2025. Para usar os mesmos arquivos outra vez, passe `--from-raw data/raw/ID_DA_COLETA`. A cada execução o comando verifica os hashes locais e usa um destino novo: `/Volumes/workspace/fast_track_piloto/brutos/<id>` e a tabela Delta `workspace.fast_track_piloto.production_<id>`. A paridade exige pares únicos e compara os IDs de trabalho, instituição e município, a UF, região e o status geográfico, incluindo a multiplicidade das linhas. O resultado fica em `data/pilotos/<id>/paridade.json`.
 
-Esta etapa não publica novos Parquets nem altera as cinco views da entrega original. Os quatro agregados e a auditoria de publicação ainda usam o fluxo original.
+Esta etapa não publica novos Parquets nem altera as cinco views da entrega original. O resumo anual já pode ser calculado no piloto com a consulta abaixo; os demais agregados e a publicação continuam no fluxo original.
 
 **Passo a passo da execução conferida**
 
@@ -121,6 +121,19 @@ FROM workspace.fast_track_piloto.production_e33804f6cb6e;
 ```
 
 Os 592 pares pertencem à nova coleta. Os 591 pares de `workspace.fast_track_dados.production` continuam sendo a referência da entrega original. A tabela do piloto não substitui essa view, e o relatório local não é versionado.
+
+**5. Calcular o resumo anual no piloto**
+
+1. No SQL Editor, execute [sql/annual_databricks.sql](sql/annual_databricks.sql). É um `SELECT` para a execução `e33804f6cb6e`: não cria tabela nem substitui a view `annual`.
+2. O SQL conta cada trabalho uma vez antes de somar citações. Assim, se um artigo tiver duas instituições, suas citações não entram em dobro. Para acesso aberto, a média considera apenas trabalhos com a informação conhecida.
+3. Para cada ano solicitado no manifesto, a consulta exige uma única entrada de cobertura, confere a quantidade baixada com a de trabalhos distintos e lê o total do filtro no OpenAlex. O crescimento nacional usa esse total, não o tamanho da página coletada.
+4. Comparei as dez colunas retornadas com a tabela `annual` do DuckDB nos mesmos brutos. As três linhas coincidiram. Estes são os números **do piloto**, não os da entrega histórica:
+
+| Ano | Total do filtro OpenAlex | Trabalhos coletados | Em acesso aberto | Citações na coleta |
+|---|---:|---:|---:|---:|
+| 2023 | 300.048 | 100 | 92 | 11.045 |
+| 2024 | 312.329 | 100 | 93 | 10.966 |
+| 2025 | 300.671 | 100 | 93 | 6.547 |
 
 ### Consultar as views no Databricks
 
