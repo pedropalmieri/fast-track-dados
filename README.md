@@ -46,6 +46,10 @@ Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
 
 ## Consumir a entrega publicada
 
+**Comece pelo [notebook da entrega no Databricks](https://dbc-2fdc9022-48a2.cloud.databricks.com/editor/notebooks/3005477027307132?o=7474652586679119).** No menu **Workspace**, ele fica na pasta pessoal de Pedro, em `fast-track-dados/entrega-267adc0cb454/01 - Conferir a entrega`. Selecione o SQL Warehouse e use **Run all**. As sete consultas são de leitura; não alteram o catálogo. A primeira mostra a série anual, a segunda confere os vínculos e a última lê o Parquet diretamente. O [arquivo SQL](sql/conferir_entrega.sql) permite ver as mesmas células no Git. Se o notebook não abrir, peça permissão de leitura no notebook e nos dados; não é necessário compartilhar credenciais.
+
+Na mesma pasta do workspace fica `README.md`. No volume da entrega, em `arquivos/projeto/`, o arquivo `fast-track-dados-<commit>.zip` contém a versão do repositório usada para a apresentação, incluindo código, SQL, testes, documentação e resultados versionados. Não é preciso baixar esse ZIP para executar o notebook. Ele serve para consultar o código ou reproduzir o projeto fora do workspace. A coleta das APIs continua sendo iniciada pelo terminal, como descrito em [Como rodar](#como-rodar); não há job agendado.
+
 **Não é preciso clonar o projeto, consultar o OpenAlex ou rodar o ETL para ler os resultados.** No workspace da entrega, abra **SQL Editor**, selecione o SQL Warehouse e clique em **Run**. Para navegar pelas colunas, use **Catalog → workspace → fast_track_run_267adc0cb454**. Quem só vai ler precisa de acesso ao workspace e ao warehouse (`CAN USE`), `USE CATALOG`, `USE SCHEMA` e `SELECT` nas tabelas. Para abrir arquivos diretamente, precisa também de `READ VOLUME` no respectivo volume. Ter acesso ao GitHub não concede acesso ao Databricks.
 
 ### Onde estão os dados
@@ -71,6 +75,34 @@ O [latest.json da entrega Databricks](output/databricks/latest.json) identifica 
 | Quais são os temas principais? | `topics` | Ano + tema principal; traz quantidade e proporção de acesso aberto | 270 / 270 |
 
 ### Exemplos no SQL Editor
+
+**O que saiu da coleta aprovada (`267adc0cb454`):**
+
+| Ano | Trabalhos disponíveis no filtro | Trabalhos coletados | Acesso aberto / conhecido | Citações dos coletados |
+|---:|---:|---:|---:|---:|
+| 2023 | 300.048 | 100 | 92 / 100 | 11.045 |
+| 2024 | 312.329 | 100 | 93 / 100 | 10.966 |
+| 2025 | 300.671 | 100 | 93 / 100 | 6.547 |
+
+Aqui só a segunda coluna vem do total da fonte. Por exemplo, 93 dos 100 trabalhos coletados em 2025 tinham acesso aberto. Isso não permite dizer que 93% dos 300.671 trabalhos daquele ano tinham acesso aberto. As citações também são uma fotografia da data de coleta.
+
+No cruzamento com o IBGE, 568 vínculos tiveram correspondência direta e 24 precisaram da tradução de `Federal District` para `Distrito Federal`. Os dois grupos somam os 592 vínculos. Esse resultado descreve esta coleta; o código preserva o vínculo mesmo quando outra coleta não encontra o município.
+
+<details>
+<summary>Dicionário das cinco tabelas: campos, tipos e cuidados de leitura</summary>
+
+| Tabela | Campos e tipos no catálogo | Leitura |
+|---|---|---|
+| `production` | `work_id`, `title`, `topic_id`, `topic`, `institution_id`, `institution_name`: STRING; `year`: INT; `publication_date`: DATE; `citations`: BIGINT; `is_oa`: BOOLEAN | Os IDs identificam as entidades no OpenAlex. `topic` é o tema principal. Uma citação desconhecida não é zero; acesso desconhecido não é `false`. |
+| `production` (localização) | `city_source`, `state_source`: STRING; `municipality_id`: BIGINT; `municipality`, `state_code`, `state`, `region`, `geo_status`: STRING | As duas primeiras colunas preservam a origem. As seguintes registram a correspondência no IBGE; `geo_status` explica o resultado do cruzamento. |
+| `annual` | `year`, `works_count`, `source_available_works`, `citations`, `oa_known`, `oa_count`: BIGINT; `oa_share`, `collection_coverage`, `national_growth_rate`, `sample_growth_rate`: DOUBLE | `oa_share` divide abertos pelos conhecidos. Cobertura divide coletados por disponíveis. As taxas comparam com o ano anterior e ficam nulas no primeiro ano. |
+| `institution_annual` | `year`: INT; `institution_id`, `institution_name`: STRING; `works_count`: BIGINT | Contagem distinta por instituição e ano. Some apenas se a pergunta for sobre vínculos, não sobre trabalhos únicos do país. |
+| `geography` | `year`: INT; `level`, `location_id`, `location_name`: STRING; `works_count`: BIGINT; `share_of_collected_works`: DOUBLE | O ID depende do nível: código municipal, sigla da UF ou nome da região. O denominador é a quantidade de trabalhos coletados no ano. |
+| `topics` | `year`: INT; `topic_id`, `topic`: STRING; `works_count`: BIGINT; `oa_share`: DOUBLE | Contagem por tema principal. `Não informado` mantém no recorte os trabalhos sem tema; o ID pode ser nulo. |
+
+Para conferir os tipos diretamente: `DESCRIBE TABLE workspace.fast_track_run_267adc0cb454.production;`. Troque apenas o nome final para examinar outra tabela.
+
+</details>
 
 **1. Conferir a base.** O resultado deve ser **592 vínculos, 300 trabalhos e 209 instituições**. Não some as citações de `production` para obter o total nacional: ali um mesmo artigo pode aparecer em várias instituições. Para as citações do *recorte*, use `annual.citations`.
 
@@ -338,6 +370,8 @@ Em `annual`, `source_available_works` é o total do filtro da API e `national_gr
 
 ## Testes
 
+**Conferência do notebook e dos arquivos publicados.** Executei as sete consultas de `sql/conferir_entrega.sql` no SQL Warehouse. Além de contar linhas, comparei cada tabela Delta com seus Parquets usando `EXCEPT ALL` nos dois sentidos, selecionando as mesmas colunas na mesma ordem (inclusive o ano da partição). Nas cinco comparações não faltou nem sobrou linha. Esse teste verifica o conteúdo da exportação, enquanto a comparação com DuckDB verifica a transformação usando os mesmos brutos.
+
 **Conferência em 29/11/2026 (sem nova coleta).** Executei os 24 testes locais e comparei todas as linhas das cinco saídas com o DuckDB nos mesmos brutos: nenhuma diferença. No workspace, conferi os tipos dos objetos, li as cinco tabelas e os Parquets correspondentes e executei os seis exemplos SQL da seção de consumo. Cada tabela tinha três arquivos, com as contagens indicadas acima. O `quality_report.json` remoto era idêntico à cópia versionada: 19 checks aprovados e um aviso de coleta parcial. O exemplo com PyArrow leu os resultados anuais sem usar o workspace.
 
 Há duas perguntas diferentes aqui. **Se um download vier incompleto, a última entrega continua disponível?** A suíte offline simula duas linhas no warehouse e apenas uma no Parquet baixado. O teste exige que a tentativa seja marcada como falha e que `latest.json` continue apontando para a entrega anterior.
@@ -360,7 +394,7 @@ Os testes não chamam as APIs. Eles cobrem paginação, limite de requisições,
 
 Os problemas encontrados durante a implementação estão em [APRENDIZADOS.md](APRENDIZADOS.md).
 
-## Conferência antes da entrega
+## Conferência histórica (DuckDB)
 
 Na revisão de 23/11/2026, rodei os 17 testes novamente e todos passaram. Também baixei uma cópia pública do repositório, instalei as dependências e executei `run.sh` com as duas APIs reais. O fluxo terminou com a auditoria aprovada e gerou os 15 Parquets com Snappy e partição por ano.
 
