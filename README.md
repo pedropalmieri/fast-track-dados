@@ -165,6 +165,26 @@ O script cria `.venv`, instala as versões de `requirements.txt` e executa o pip
 ./run.sh --start-year 2023 --end-year 2025 --max-pages 1 --per-page 100
 ```
 
+**Escolha o modo antes de executar.** Rodar o pipeline exige escrita; não é necessário para quem só quer consultar. O perfil precisa usar o warehouse e criar schema, volume e tabelas em `workspace`; se reutilizar brutos de outro schema, também precisa de leitura no volume de origem.
+
+| Quero fazer o quê? | Entrada e opções | O que muda |
+|---|---|---|
+| Fazer uma coleta nova | `--start-year` e `--end-year` (anos encerrados, desde 1900); `--max-pages` por ano e `--per-page` entre 1 e 100; `--interval` em segundos (padrão 1) | Consulta OpenAlex e IBGE, cria brutos locais e envia para um novo volume. Repetir o período não congela o conteúdo das APIs. |
+| Usar minha coleta local | `--from-raw data/raw/ID_DA_COLETA` | Lê o período e a cobertura do manifesto; dispensa as APIs, mas faz upload dos quatro arquivos. |
+| Usar a mesma entrada já no volume | `--from-raw` **e** `--remote-raw` | Confere os quatro hashes; evita o upload. Só o caminho remoto não basta: a cópia local também é necessária. |
+| Fazer um teste sem trocar o apontador principal | Acrescentar `--output data/teste-databricks` | Isola a saída local. Ainda cria um schema e um volume reais no Databricks. |
+
+Em um clone novo, os brutos **não** acompanham o Git. Para repetir a transformação da entrega aprovada, primeiro baixe a entrada já conferida no volume. Os comandos abaixo usam o perfil `fast-track` e um destino local separado:
+
+```bash
+mkdir -p data/reproducao/brutos
+databricks fs cp -r dbfs:/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e \
+  data/reproducao/brutos --profile fast-track
+./run.sh --from-raw data/reproducao/brutos \
+  --remote-raw /Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e \
+  --output data/reproducao/saida
+```
+
 Não é preciso ativar o ambiente para usar `run.sh`. Se ele já estiver preparado, também dá para executar direto:
 
 ```bash
@@ -317,6 +337,8 @@ Todos os Parquets usam Snappy e pastas `year=2023`, por exemplo. `quality_report
 Em `annual`, `source_available_works` é o total do filtro da API e `national_growth_rate` é sua variação anual. `works_count`, `oa_share`, `citations` e `sample_growth_rate` vêm do recorte. `collection_coverage` mostra a fração coletada. Cobertura e proporções ficam entre 0 e 1. Já `national_growth_rate` e `sample_growth_rate` podem ser negativas ou maiores que 1. Multiplique por 100 para mostrar em porcentagem: por exemplo, `-0.04` significa queda de 4%. Em acesso aberto, o denominador usa os trabalhos com esse campo conhecido (`oa_known`).
 
 ## Testes
+
+**Conferência em 29/11/2026 (sem nova coleta).** Executei os 24 testes locais e comparei todas as linhas das cinco saídas com o DuckDB nos mesmos brutos: nenhuma diferença. No workspace, conferi os tipos dos objetos, li as cinco tabelas e os Parquets correspondentes e executei os seis exemplos SQL da seção de consumo. Cada tabela tinha três arquivos, com as contagens indicadas acima. O `quality_report.json` remoto era idêntico à cópia versionada: 19 checks aprovados e um aviso de coleta parcial. O exemplo com PyArrow leu os resultados anuais sem usar o workspace.
 
 Há duas perguntas diferentes aqui. **Se um download vier incompleto, a última entrega continua disponível?** A suíte offline simula duas linhas no warehouse e apenas uma no Parquet baixado. O teste exige que a tentativa seja marcada como falha e que `latest.json` continue apontando para a entrega anterior.
 
