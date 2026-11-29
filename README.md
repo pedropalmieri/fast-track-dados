@@ -4,7 +4,7 @@ Desafio FT03 - Projeto 1, como prática após a **Trilha Engenharia de Dados POD
 
 A ideia é olhar para os trabalhos ligados a instituições brasileiras: como a contagem muda por ano e onde aparecem as instituições, cidades e temas de pesquisa. Para isso, juntei dados do OpenAlex com os municípios do IBGE.
 
-O projeto já tem coleta, tratamento em SQL, testes, relatório de qualidade e arquivos Parquet em `output/`.
+O fluxo principal usa Python para extrair e Databricks SQL para transformar e publicar. A primeira implementação com DuckDB continua disponível para referência. Os resultados de `RESULTADOS.md` são da entrega histórica, não de uma nova coleta.
 
 Para acompanhar a implementação por arquivo e por linhas, leia o [guia passo a passo](GUIA_PASSO_A_PASSO.md). Ele explica as escolhas, os comandos, os testes e as colunas da entrega.
 
@@ -46,6 +46,15 @@ Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
 
 ## Como rodar
 
+**Fluxo principal: Databricks SQL.** Use a CLI com OAuth (`databricks auth login --host https://SEU-WORKSPACE --profile fast-track`), um SQL Warehouse e permissão de criar schemas no catálogo `workspace`. Com mais de um warehouse, defina `DATABRICKS_WAREHOUSE_ID`. O comando `./run.sh --duckdb` continua disponível para reproduzir a versão local original.
+
+1. **Entrada:** `./run.sh` coleta as duas APIs. Para reusar a coleta sem acessar as fontes, execute `./run.sh --from-raw data/raw/ID_DA_COLETA`. O Python confere os hashes e envia apenas os três JSONs e o manifesto ao volume da execução.
+2. **Transformação:** o warehouse cria cinco tabelas Delta em `workspace.fast_track_run_<id>`. O SQL de `production` desaninha e cruza as fontes; as outras quatro tabelas agregam esses resultados. Cada execução tem seu próprio schema para não misturar coletas.
+3. **Qualidade:** antes de exportar, o comando confere tipos, chaves, proporção de nulos, datas, anos, cobertura e participações. A cobertura compara os totais do manifesto com o recorte processado. Uma coleta parcial gera aviso; uma inconsistência impede a aprovação.
+4. **Saída:** o warehouse grava Parquets Snappy por tabela e ano no volume `arquivos/parquet`. O Python baixa os arquivos, verifica compressão e contagem em cada partição e salva o relatório. Só então atualiza `output/databricks/latest.json`. Use o `schema` desse arquivo para consultar as cinco tabelas via SQL. A entrega histórica em `output/latest.json` e suas views não são substituídas.
+
+O DuckDB não participa dessas quatro etapas. Os schemas, volumes e tabelas de execuções anteriores permanecem disponíveis; não há exclusão automática.
+
 Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
 
 ```bash
@@ -63,7 +72,7 @@ O script cria `.venv`, instala as versões de `requirements.txt` e executa o pip
 Não é preciso ativar o ambiente para usar `run.sh`. Se ele já estiver preparado, também dá para executar direto:
 
 ```bash
-.venv/bin/python -m src.pipeline --start-year 2023 --end-year 2025
+.venv/bin/python -m src.entrega_databricks --start-year 2023 --end-year 2025
 ```
 
 ### Chave do OpenAlex
@@ -84,7 +93,7 @@ Mais páginas aumentam o recorte; não garantem coleta completa. Confira `comple
 Os JSONs brutos ficam em `data/raw/<id-da-execucao>/`, fora do Git. Depois de uma coleta:
 
 ```bash
-.venv/bin/python -m src.pipeline --from-raw data/raw/ID_DA_COLETA
+.venv/bin/python -m src.entrega_databricks --from-raw data/raw/ID_DA_COLETA
 ```
 
 Troque `ID_DA_COLETA` pela pasta gerada no seu computador. O comando confere os hashes dos arquivos antes de usar os dados. Os brutos da entrega não estão no repositório; os Parquets finais e o relatório estão. Uma nova consulta pode trazer números diferentes porque as APIs mudam.
@@ -101,7 +110,7 @@ python3 -m src.piloto_databricks
 
 O piloto coleta uma página de 100 trabalhos por ano de 2023 a 2025. Para usar os mesmos arquivos outra vez, passe `--from-raw data/raw/ID_DA_COLETA`. A cada execução o comando verifica os hashes locais e usa um destino novo: `/Volumes/workspace/fast_track_piloto/brutos/<id>` e a tabela Delta `workspace.fast_track_piloto.production_<id>`. A paridade exige pares únicos e compara os IDs de trabalho, instituição e município, a UF, região e o status geográfico, incluindo a multiplicidade das linhas. O resultado fica em `data/pilotos/<id>/paridade.json`.
 
-Esta etapa não publica novos Parquets nem altera as cinco views da entrega original. O resumo anual já pode ser calculado no piloto com a consulta abaixo; os demais agregados e a publicação continuam no fluxo original.
+Este piloto histórico não publica novos Parquets. O fluxo completo descrito acima reaproveita o SQL validado e não altera as cinco views da entrega original.
 
 **Passo a passo da execução conferida**
 
@@ -124,7 +133,7 @@ Os 592 pares pertencem à nova coleta. Os 591 pares de `workspace.fast_track_dad
 
 **5. Calcular o resumo anual no piloto**
 
-1. No SQL Editor, execute [sql/annual_databricks.sql](sql/annual_databricks.sql). É um `SELECT` para a execução `e33804f6cb6e`: não cria tabela nem substitui a view `annual`.
+1. Para repetir o teste histórico no SQL Editor, abra [sql/annual_databricks.sql](sql/annual_databricks.sql), troque `{{schema}}.production` por `workspace.fast_track_piloto.production_e33804f6cb6e` e `{{raw}}` por `/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e`. No fluxo principal esses parâmetros são preenchidos automaticamente.
 2. O SQL conta cada trabalho uma vez antes de somar citações. Assim, se um artigo tiver duas instituições, suas citações não entram em dobro. Para acesso aberto, a média considera apenas trabalhos com a informação conhecida.
 3. Para cada ano solicitado no manifesto, a consulta exige uma única entrada de cobertura, confere a quantidade baixada com a de trabalhos distintos e lê o total do filtro no OpenAlex. O crescimento nacional usa esse total, não o tamanho da página coletada.
 4. Comparei as dez colunas retornadas com a tabela `annual` do DuckDB nos mesmos brutos. As três linhas coincidiram. Estes são os números **do piloto**, não os da entrega histórica:
@@ -182,7 +191,7 @@ Separei os arquivos por responsabilidade para conseguir corrigir uma etapa sem m
 1. Converto ano, data, citações e acesso aberto para os tipos usados na análise. Uma data inválida fica nula e reprova a validação.
 2. Mantenho citações e acesso aberto desconhecidos como nulos. Tema ausente recebe `Não informado`. Não trato dado ausente como zero.
 3. Removo trabalhos repetidos pelo ID. Também removo afiliações repetidas do mesmo trabalho, comuns quando há vários autores na mesma instituição.
-4. Uso `json_each` no SQL para abrir as listas de autores e instituições. Depois mantenho as instituições brasileiras.
+4. Uso `explode` no Databricks SQL (`json_each` na referência DuckDB) para abrir as listas de autores e instituições. Depois mantenho as instituições brasileiras.
 5. Cruzo cidade e UF com o IBGE. Padronizo caixa e acentos e trato `Federal District` como `Distrito Federal`. Não faço aproximação por semelhança de nome.
 6. Calculo contagens por ano, instituição, localidade e tema principal, além de participação geográfica, acesso aberto, citações e variação anual.
 
@@ -204,7 +213,7 @@ Erros de estrutura ou consistência bloqueiam a gravação dos Parquets. Coleta 
 | `geography/` | Contagem e participação por município, UF e região | Ano + nível + localidade |
 | `topics/` | Contagem por tema principal | Ano + tema |
 
-Todos os Parquets usam Snappy e pastas `year=2023`, por exemplo. `quality_report.json` fica na mesma execução. O pipeline relê os arquivos para conferir a quantidade de linhas e a compressão. Só depois atualiza `output/latest.json`.
+Todos os Parquets usam Snappy e pastas `year=2023`, por exemplo. `quality_report.json` fica na mesma execução. O pipeline confere a quantidade de linhas e a compressão antes de atualizar o apontador (`output/databricks/latest.json` no Databricks; `output/latest.json` na referência DuckDB).
 
 Em `annual`, `source_available_works` é o total do filtro da API e `national_growth_rate` é sua variação anual. `works_count`, `oa_share`, `citations` e `sample_growth_rate` vêm do recorte. `collection_coverage` mostra a fração coletada. Cobertura e proporções ficam entre 0 e 1. Já `national_growth_rate` e `sample_growth_rate` podem ser negativas ou maiores que 1. Multiplique por 100 para mostrar em porcentagem: por exemplo, `-0.04` significa queda de 4%. Em acesso aberto, o denominador usa os trabalhos com esse campo conhecido (`oa_known`).
 
@@ -243,10 +252,10 @@ O programa retorna código diferente de zero em caso de falha. A última entrega
 | Duas APIs de domínios diferentes | `src/extract.py` |
 | Limite de taxa, retentativas e credenciais no ambiente | `src/http_client.py` e `src/config.py` |
 | Código modular e type hints | `src/` |
-| Desaninhamento SQL e cinco ou mais transformações | `sql/transform.sql` |
-| Schema, nulos, unicidade e intervalos | `src/quality.py` |
-| Relatório JSON | `output/runs/<id>/quality_report.json` |
-| Parquet, Snappy e partição temporal | `src/persist.py` e `output/` |
+| Desaninhamento SQL e cinco ou mais transformações | `sql/*_databricks.sql` (referência local: `sql/transform.sql`) |
+| Schema, nulos, unicidade e intervalos | `src/databricks_quality.py` |
+| Relatório JSON | `output/databricks/runs/<id>/quality_report.json` |
+| Parquet, Snappy e partição temporal | `src/entrega_databricks.py` e `output/databricks/` |
 | Execução ponta a ponta | `./run.sh` |
 | Dependências fixadas | `requirements.txt` |
 

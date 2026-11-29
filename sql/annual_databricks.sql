@@ -1,7 +1,7 @@
--- Consulta do piloto validado. Use a mesma execucao para production e manifesto.
+-- Substitua os marcadores pelo schema e pela pasta de brutos da mesma execucao.
 WITH works AS (
   SELECT DISTINCT year, work_id, citations, is_oa
-  FROM workspace.fast_track_piloto.production_e33804f6cb6e
+  FROM {{schema}}.production
 ), totals AS (
   SELECT year, count(*) AS works_count, sum(citations) AS citations,
          count(is_oa) AS oa_known, avg(int(is_oa)) AS oa_share,
@@ -9,7 +9,7 @@ WITH works AS (
   FROM works GROUP BY year
 ), manifest AS (
   SELECT start_year, end_year, coverage
-  FROM read_files('/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e/manifest.json',
+  FROM read_files('{{raw}}/manifest.json',
                   format => 'json', multiLine => true)
 ), years AS (
   SELECT explode(sequence(start_year, end_year)) AS year FROM manifest
