@@ -171,7 +171,7 @@ print(sorted(linhas, key=lambda linha: linha["year"]))
 **1. Preparar a máquina.** Use Bash, Git e Python com `venv` (versão testada: Python 3.13). Para falar com o workspace, instale a [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install). No terminal:
 
 ```bash
-git clone --branch feat/databricks-entrega https://github.com/pedropalmieri/fast-track-dados.git
+git clone https://github.com/pedropalmieri/fast-track-dados.git
 cd fast-track-dados
 python3 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
