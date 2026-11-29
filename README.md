@@ -16,7 +16,7 @@ A [apresentação do desafio](APRESENTACAO_DESAFIO.md) conta em primeira pessoa 
 
 Mantive a proposta inicial do repositório. O OpenAlex tem autores e instituições dentro de listas, o que permite praticar o desaninhamento em SQL. O IBGE entra com os códigos oficiais de município, estado e região. As duas fontes têm papéis diferentes e uma ligação que dá para explicar e conferir.
 
-Comecei com DuckDB para testar o cruzamento no computador. Na migração, mantive essa versão para responder a uma pergunta: usando os mesmos JSONs, o Databricks devolve as mesmas linhas e valores?
+Comecei com DuckDB para testar o cruzamento no computador. Hoje ele é apenas um registro da primeira implementação: não é instalado, executado nem usado para aprovar a entrega. O Databricks SQL é o único motor de transformação e de conferência dos dados.
 
 | Fonte | O que busco | Documentação |
 |---|---|---|
@@ -164,7 +164,7 @@ print(sorted(linhas, key=lambda linha: linha["year"]))
 
 ## Como rodar
 
-**Fluxo principal: Databricks SQL.** Use a CLI com OAuth (`databricks auth login --host https://SEU-WORKSPACE --profile fast-track`), um SQL Warehouse e permissão de criar schemas no catálogo `workspace`. Com mais de um warehouse, defina `DATABRICKS_WAREHOUSE_ID`. O comando `./run.sh --duckdb` continua disponível para reproduzir a versão local original.
+**Fluxo principal: Databricks SQL.** Use a CLI com OAuth (`databricks auth login --host https://SEU-WORKSPACE --profile fast-track`), um SQL Warehouse e permissão de criar schemas no catálogo `workspace`. Com mais de um warehouse, defina `DATABRICKS_WAREHOUSE_ID`. O comando `./run.sh` inicia exclusivamente o fluxo Databricks.
 
 1. **Entrada:** `./run.sh` coleta as duas APIs. Para reusar a coleta sem acessar as fontes, execute `./run.sh --from-raw data/raw/ID_DA_COLETA`. O Python confere os hashes e envia apenas os três JSONs e o manifesto ao volume da execução.
 2. **Transformação:** o warehouse cria cinco tabelas Delta em `workspace.fast_track_run_<id>`. O SQL de `production` desaninha e cruza as fontes; as outras quatro tabelas agregam esses resultados. Cada execução tem seu próprio schema para não misturar coletas.
@@ -181,7 +181,7 @@ FROM workspace.fast_track_run_267adc0cb454.annual
 ORDER BY year;
 ```
 
-Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOGO/SCHEMA/VOLUME/PASTA` ao `--from-raw`. O comando compara os hashes SHA-256 dos três JSONs **e do manifesto** no volume com a cópia local antes de usar a pasta. Para uma conferência independente, `python3 -m src.comparar_entrega data/raw/ID_DA_COLETA output/databricks/runs/ID_DA_ENTREGA` compara todas as linhas e colunas com a referência DuckDB e retorna erro se houver diferença.
+Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOGO/SCHEMA/VOLUME/PASTA` ao `--from-raw`. O comando compara os hashes SHA-256 dos três JSONs **e do manifesto** no volume com a cópia local antes de usar a pasta.
 
 Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
 
@@ -246,17 +246,9 @@ Os JSONs brutos ficam em `data/raw/<id-da-execucao>/`, fora do Git. Depois de um
 
 Troque `ID_DA_COLETA` pela pasta gerada no seu computador. O comando confere os hashes dos arquivos antes de usar os dados. Os brutos da entrega não estão no repositório; os Parquets finais e o relatório estão. Uma nova consulta pode trazer números diferentes porque as APIs mudam.
 
-### Transformar os brutos no Databricks SQL (piloto)
+### Histórico do piloto (não executar)
 
-O primeiro marco da migração é a tabela `production`: Python coleta os três JSONs e o manifesto; o SQL Warehouse lê os arquivos do volume, desaninha as afiliações, deduplica por trabalho e instituição e cruza cidade e UF com o IBGE. O SQL está em [sql/production_databricks.sql](sql/production_databricks.sql). O DuckDB serve como referência para comparar o resultado sobre a mesma entrada.
-
-Com as dependências de `requirements.txt`, a CLI autenticada como descrito abaixo e permissão de criar schema, volume e tabela no catálogo `workspace`, execute na raiz:
-
-```bash
-python3 -m src.piloto_databricks
-```
-
-O piloto coleta uma página de 100 trabalhos por ano de 2023 a 2025. Para usar os mesmos arquivos outra vez, passe `--from-raw data/raw/ID_DA_COLETA`. A cada execução o comando verifica os hashes locais e usa um destino novo: `/Volumes/workspace/fast_track_piloto/brutos/<id>` e a tabela Delta `workspace.fast_track_piloto.production_<id>`. A paridade exige pares únicos e compara os IDs de trabalho, instituição e município, a UF, região e o status geográfico, incluindo a multiplicidade das linhas. O resultado fica em `data/pilotos/<id>/paridade.json`.
+O piloto foi a primeira transformação de `production` no SQL Warehouse. Os scripts de comparação daquela época ficaram em `historico/duckdb/` apenas para leitura. Não fazem parte da execução nem da suíte de testes.
 
 Este piloto histórico não publica novos Parquets. O fluxo completo descrito acima reaproveita o SQL validado e não altera as cinco views da entrega original.
 
@@ -321,7 +313,7 @@ src/
   entrega_databricks.py  organiza o fluxo principal e confere os Parquets baixados
   warehouse.py           envia SQL e arquivos usando a conta autenticada na CLI
   databricks_quality.py  consulta as cinco tabelas para montar o relatório
-  comparar_entrega.py    compara os Parquets com a referência DuckDB
+  conferir_publicacao.py compara as tabelas Delta com os Parquets no próprio warehouse
   consultar_views.py     lê as views da entrega histórica
   pipeline.py, transform.py, quality.py, persist.py  fluxo local de referência
 sql/
@@ -370,6 +362,10 @@ Em `annual`, `source_available_works` é o total do filtro da API e `national_gr
 
 ## Testes
 
+**Validação atual (sem DuckDB).** Execute `.venv/bin/python -m src.conferir_publicacao` com a CLI autenticada. O comando usa o schema de `output/databricks/latest.json` e compara as cinco tabelas Delta com os respectivos Parquets no volume, em ambos os sentidos. Não cria tabelas nem baixa dados. Zero em `faltam_no_parquet` e `sobram_no_parquet` indica igualdade; qualquer diferença retorna código de erro. Na entrega `267adc0cb454`, todos os resultados foram zero.
+
+Os 16 testes offline atuais passaram em um ambiente limpo sem DuckDB. Os oito testes exclusivos da primeira versão foram arquivados, não executados. Os registros abaixo descrevem verificações **anteriores** à separação e não são instruções para repetir comparações entre motores.
+
 **Teste novo, com retomada de upload.** Rodei `./run.sh` com `--start-year 2025 --end-year 2025 --per-page 3` e saída isolada. O Python coletou as duas APIs. A tentativa `f19086aa5ce1` excedeu os 300 segundos no envio de `municipalities.json`; não tratei essa tentativa como aprovada. Antes de coletar tudo outra vez, conferi os arquivos no volume, completei a etapa de envio e reutilizei os mesmos brutos:
 
 ```bash
@@ -400,7 +396,7 @@ O comando acima usa as APIs e o warehouse. Para rodar **somente os testes locais
 .venv/bin/python -m unittest discover -s tests -v
 ```
 
-Os testes não chamam as APIs. Eles cobrem paginação, limite de requisições, falhas de rede, autores truncados, duplicatas, cidades homônimas, tradução do DF, nulos, datas inválidas, hashes e gravação dos Parquets. Há também um caso que diferencia crescimento nacional de tamanho da página coletada.
+Os testes atuais não chamam as APIs. Exercitam a coleta, o cliente HTTP, a consulta de views e os bloqueios de publicação. Para verificar os dados reais, use o relatório de qualidade e a conferência Delta × Parquet no warehouse.
 
 Os problemas encontrados durante a implementação estão em [APRENDIZADOS.md](APRENDIZADOS.md).
 

@@ -1,6 +1,6 @@
 # Guia do projeto, do começo até a saída
 
-Este roteiro acompanha a primeira implementação, em DuckDB. Para seguir os exemplos locais dessa versão, use `./run.sh --duckdb` no lugar de `./run.sh`. Para a entrega atual, siga o [passo a passo no Databricks SQL](README.md#como-rodar).
+Este roteiro registra a primeira implementação, em DuckDB, apenas como histórico. Os comandos abaixo descrevem aquela versão, não a entrega atual. Para executar ou conferir a entrega, siga o [passo a passo no Databricks SQL](README.md#como-rodar).
 
 Os números de linha abaixo se referem à versão entregue. Separei linhas que fazem parte da mesma operação na mesma explicação. Linhas em branco apenas separam os blocos; comentários e docstrings explicam a intenção. Se o código mudar, confira também essas referências.
 
