@@ -56,6 +56,49 @@ Na mesma pasta do workspace fica `README.md`. No volume da entrega, em `arquivos
 
 O [latest.json da entrega Databricks](output/databricks/latest.json) identifica a execução aprovada nesta cópia do projeto. Para outra execução, leia o campo `schema` antes de copiar as consultas. A existência de um schema no catálogo não significa que ele passou na auditoria.
 
+### Por que existe uma pasta `runs`?
+
+`runs` guarda **tentativas de execução**, não versões de um mesmo arquivo para juntar depois. Antes da coleta, o [programa que coordena as etapas](src/entrega_databricks.py) gera um ID aleatório de 12 caracteres hexadecimais e cria `output/databricks/runs/<id>/`. O ID não é uma data: ordenar as pastas pelo nome não revela a entrega mais recente. A separação permite investigar uma tentativa com falha sem sobrescrever uma entrega que alguém já está usando.
+
+**Como ler um caminho real:** em `output/databricks/runs/267adc0cb454/production/year=2023/part-….snappy.parquet`, `267adc0cb454` identifica a execução; `production` é a tabela; `year=2023` é a partição; o último item é um arquivo com linhas de dados, não um programa. O Spark escolhe o nome `part-…`; o trecho comprido não identifica um artigo. Leia a **pasta da tabela** para incluir todos os anos e todas as partes. O SQL retira `year` das colunas do arquivo ao exportar: o leitor recupera esse valor do caminho. Achatar a estrutura de pastas perde essa informação.
+
+### O que cada etapa cria
+
+| Ordem | Quem executa e o que aparece | Por que existe e quem usa depois |
+|---|---|---|
+| 1. Preparar | No terminal, `run.sh` prepara `.venv/`, instala `requirements.txt` e inicia o Python. O Python abre a pasta da tentativa em `runs/`. | `.venv/` contém as ferramentas locais, não os resultados. Com `--output`, muda a pasta que contém `runs/` e `latest.json`, não o catálogo usado para transformar. |
+| 2. Coletar trabalhos | [O coletor](src/extract.py) consulta o OpenAlex por ano, percorre páginas até o limite e grava `data/raw/<id>/works.json`. Se a lista de autores tem 100 ou mais entradas, busca o detalhe do trabalho antes de salvar. | Preserva os IDs, datas, citações, tema e listas de afiliações que o SQL vai abrir. Não é uma tabela pronta: vários autores podem citar a mesma instituição. |
+| 3. Obter localização | Dos trabalhos, o Python tira os IDs das instituições brasileiras e consulta o OpenAlex em lotes de até 50. Salva `institutions.json`. A API do IBGE fornece `municipalities.json`. | O primeiro arquivo traz cidade e estado informados pela instituição; o segundo traz os nomes e códigos oficiais. O SQL precisa dos dois para localizar a instituição, não o endereço de cada pesquisador. |
+| 4. Registrar a origem | O Python escreve `manifest.json` junto aos três JSONs: fontes, horário UTC, período, critério de seleção, total disponível e coletado por ano, indicadores de completude e hashes SHA-256. | Permite saber **o que** entrou e reutilizar exatamente os mesmos dados. `--from-raw` começa por esses quatro arquivos, sem refazer chamadas às APIs. |
+| 5. Receber no Databricks | A CLI autenticada envia comandos ao warehouse para criar o schema `workspace.fast_track_run_<id>` e o volume `arquivos`. Por padrão, copia os quatro arquivos para `arquivos/raw/`. Com `--remote-raw`, lê o volume informado. | O programa compara os hashes dos três JSONs com o manifesto e os quatro arquivos do volume com a cópia local. Uma divergência interrompe a tentativa antes de criar as tabelas. |
+| 6. Transformar | O warehouse executa os cinco `sql/*_databricks.sql`: cria `production` primeiro, depois `annual`, `institution_annual`, `geography` e `topics` como tabelas Delta. | São os dados para consultar no catálogo. `production` tem uma linha por vínculo; os agregados respondem perguntas por ano, instituição, território e tema. O [dicionário das tabelas](#exemplos-no-sql-editor) explica os campos e os denominadores. |
+| 7. Auditar e exportar | [A auditoria](src/databricks_quality.py) consulta as tabelas no warehouse. Se passar, o warehouse grava `arquivos/parquet/<tabela>/year=<ano>/`. O Python baixa cada partição para `runs/<id>/<tabela>/year=<ano>/` e confere contagem e compressão Snappy com PyArrow. | O Parquet é a cópia portátil da tabela Delta. Na entrega oficial são 15 arquivos: cinco tabelas, três anos e um arquivo por partição **nesta execução**. Outras execuções podem gerar mais partes. |
+| 8. Publicar | Depois da conferência, o Python grava `quality_report.json` em `runs/<id>/` e envia uma cópia à raiz do volume. Escreve `.latest-<id>.json` temporariamente e o renomeia para `latest.json`. | `run_id` identifica a tentativa; `schema` indica onde consultar; `path` aponta para a cópia local aprovada, relativo à pasta do apontador. O temporário evita deixar um `latest.json` escrito pela metade. Não é um segundo relatório. |
+
+**Se algo parar no meio:** o tratamento de exceções grava o relatório **local** com `status: failed` e `error_type`. Dependendo da etapa, pode haver apenas o relatório, ou já existirem brutos, tabelas ou partições. Eles não são apagados automaticamente nem promovidos a entrega. Por isso o critério é o apontador e o relatório, não a presença de arquivos ou de um marcador `_SUCCESS` do Spark. Esse marcador se refere à escrita de uma saída, não à aprovação do fluxo inteiro.
+
+**Como interpretar o relatório aprovado:** `raw_volume` localiza a entrada; `volume` localiza a saída; `source_manifest` conserva a origem da coleta. `checks` contém o resultado de cada regra, `tables` informa linhas e proporção de nulos por coluna, e `warnings` lista avisos que não impediram a publicação. Exemplo: a taxa de crescimento do primeiro ano é nula porque não há ano anterior. Já `incomplete_collection` significa que nem todos os trabalhos disponíveis na fonte foram coletados; não quer dizer que faltou um Parquet.
+
+**Experimente no clone, sem acessar as APIs nem iniciar o warehouse:** execute na raiz do projeto. O exemplo segue o apontador em vez de depender de um ID escrito à mão.
+
+```bash
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+base = Path("output/databricks")
+ponteiro = json.loads((base / "latest.json").read_text())
+pasta = base / ponteiro["path"]
+relatorio = json.loads((pasta / "quality_report.json").read_text())
+print("Execução:", ponteiro["run_id"], "| Auditoria:", relatorio["status"])
+for tabela, resumo in sorted(relatorio["tables"].items()):
+    arquivos = list((pasta / tabela).glob("year=*/*.parquet"))
+    print(tabela, "| linhas no relatório:", resumo["rows"], "| arquivos:", len(arquivos))
+PY
+```
+
+Na entrega `267adc0cb454`, a primeira linha deve indicar `passed` e cada tabela deve mostrar três arquivos. Esse comando ajuda a localizar o material; **não valida seu conteúdo**. Para comparar as linhas de cada Parquet com as tabelas Delta, siga [Testes](#testes).
+
 ### O que versionar em `output/`
 
 Para reproduzir a **entrega oficial** sem acessar o workspace, mantenho juntos o `output/databricks/latest.json`, o `quality_report.json` da pasta indicada em `path` e os Parquets dessa execução, com suas pastas `year=...`. O relatório diz se os dados passaram nos checks; os Parquets são os dados que a pessoa vai ler. Só o relatório não substitui a base.
