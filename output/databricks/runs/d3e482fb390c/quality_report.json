@@ -1,0 +1,140 @@
+{
+  "status": "passed",
+  "run_id": "d3e482fb390c",
+  "schema": "workspace.fast_track_run_d3e482fb390c",
+  "volume": "/Volumes/workspace/fast_track_run_d3e482fb390c/arquivos",
+  "raw_volume": "/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e",
+  "checks": {
+    "production_schema": true,
+    "production_keys": true,
+    "production_years": true,
+    "annual_schema": true,
+    "annual_keys": true,
+    "annual_years": true,
+    "institution_annual_schema": true,
+    "institution_annual_keys": true,
+    "institution_annual_years": true,
+    "geography_schema": true,
+    "geography_keys": true,
+    "geography_years": true,
+    "topics_schema": true,
+    "topics_keys": true,
+    "topics_years": true,
+    "valid_work_values": true,
+    "valid_shares": true,
+    "annual_coverage": true,
+    "all_years": true
+  },
+  "tables": {
+    "production": {
+      "rows": 592,
+      "null_ratio": {
+        "work_id": 0.0,
+        "title": 0.0,
+        "year": 0.0,
+        "publication_date": 0.0,
+        "citations": 0.0,
+        "is_oa": 0.0,
+        "topic_id": 0.0,
+        "topic": 0.0,
+        "institution_id": 0.0,
+        "institution_name": 0.0,
+        "city_source": 0.0,
+        "state_source": 0.0,
+        "municipality_id": 0.0,
+        "municipality": 0.0,
+        "state_code": 0.0,
+        "state": 0.0,
+        "region": 0.0,
+        "geo_status": 0.0
+      }
+    },
+    "annual": {
+      "rows": 3,
+      "null_ratio": {
+        "year": 0.0,
+        "works_count": 0.0,
+        "citations": 0.0,
+        "oa_known": 0.0,
+        "oa_share": 0.0,
+        "oa_count": 0.0,
+        "source_available_works": 0.0,
+        "collection_coverage": 0.0,
+        "national_growth_rate": 0.3333333333333333,
+        "sample_growth_rate": 0.3333333333333333
+      }
+    },
+    "institution_annual": {
+      "rows": 313,
+      "null_ratio": {
+        "year": 0.0,
+        "institution_id": 0.0,
+        "institution_name": 0.0,
+        "works_count": 0.0
+      }
+    },
+    "geography": {
+      "rows": 234,
+      "null_ratio": {
+        "year": 0.0,
+        "level": 0.0,
+        "location_id": 0.0,
+        "location_name": 0.0,
+        "works_count": 0.0,
+        "share_of_collected_works": 0.0
+      }
+    },
+    "topics": {
+      "rows": 270,
+      "null_ratio": {
+        "year": 0.0,
+        "topic_id": 0.0,
+        "topic": 0.0,
+        "works_count": 0.0,
+        "oa_share": 0.0
+      }
+    }
+  },
+  "source_manifest": {
+    "collected_at_utc": "2026-11-23T22:28:31.840425+00:00",
+    "sources": [
+      "https://api.openalex.org",
+      "https://servicodados.ibge.gov.br/api/v1/localidades/municipios"
+    ],
+    "start_year": 2023,
+    "end_year": 2025,
+    "selection": "publication_date:asc; páginas limitadas por ano; recorte não probabilístico",
+    "coverage": [
+      {
+        "year": 2023,
+        "available": 300048,
+        "fetched": 100,
+        "complete": false
+      },
+      {
+        "year": 2024,
+        "available": 312329,
+        "fetched": 100,
+        "complete": false
+      },
+      {
+        "year": 2025,
+        "available": 300671,
+        "fetched": 100,
+        "complete": false
+      }
+    ],
+    "complete": false,
+    "expanded_authorships": 7,
+    "requested_institutions": 209,
+    "returned_institutions": 209,
+    "sha256": {
+      "institutions.json": "06ab69e781d4f1a0ffe396e0fd8541a7d96437b066e31651d8a9aec2e33de93b",
+      "municipalities.json": "db0dda944e557d11ea183113efaf13bb74deee07d691754be32e92ad59bb9046",
+      "works.json": "66d811288dd33fb0178e8dd5319f8e2069b36ae7ec48645fe7d3e67fe880dcc0"
+    }
+  },
+  "warnings": [
+    "incomplete_collection"
+  ]
+}

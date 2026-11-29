@@ -56,6 +56,18 @@ Na mesma pasta do workspace fica `README.md`. No volume da entrega, em `arquivos
 
 O [latest.json da entrega Databricks](output/databricks/latest.json) identifica a execução aprovada nesta cópia do projeto. Para outra execução, leia o campo `schema` antes de copiar as consultas. A existência de um schema no catálogo não significa que ele passou na auditoria.
 
+### O que versionar em `output/`
+
+Para reproduzir a **entrega oficial** sem acessar o workspace, mantenho juntos o `output/databricks/latest.json`, o `quality_report.json` da pasta indicada em `path` e os Parquets dessa execução, com suas pastas `year=...`. O relatório diz se os dados passaram nos checks; os Parquets são os dados que a pessoa vai ler. Só o relatório não substitui a base.
+
+| Execução em `output/databricks/runs/` | O que ficou no Git | Como usar |
+|---|---|---|
+| `267adc0cb454` | 15 Parquets e relatório aprovado | Entrega oficial indicada pelo `latest.json` e usada no notebook. |
+| `d3e482fb390c` | 15 Parquets e relatório aprovado | Registro de outra execução com o mesmo conteúdo nas cinco tabelas. Não some essas linhas às da entrega oficial. |
+| `50743c61fd9a` | Apenas o relatório de falha (`TimeoutExpired`) | Histórico do problema de upload; não é um dataset para análise. |
+
+Não é necessário publicar toda tentativa futura. Para um teste, use `--output data/teste-databricks`, que fica fora do Git. Para promover uma nova entrega, confira o relatório, as partições e as contagens e versione juntos o apontador e os arquivos correspondentes. Os JSONs brutos locais e os marcadores internos do Spark (como `_SUCCESS`) não fazem parte dessa entrega. `output/latest.json` pertence à primeira versão do projeto, não à entrega Databricks.
+
 | Objeto | Local conferido no workspace | Para que serve |
 |---|---|---|
 | Entrada da execução `267adc0cb454` | `/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e` | `works.json`, `institutions.json`, `municipalities.json` e `manifest.json`. A execução reutilizou estes quatro arquivos; não os procure em `arquivos/raw` nesta entrega. |

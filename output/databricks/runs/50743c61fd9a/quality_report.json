@@ -1,0 +1,7 @@
+{
+  "status": "failed",
+  "run_id": "50743c61fd9a",
+  "schema": "workspace.fast_track_run_50743c61fd9a",
+  "volume": "/Volumes/workspace/fast_track_run_50743c61fd9a/arquivos",
+  "error_type": "TimeoutExpired"
+}
