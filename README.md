@@ -55,6 +55,8 @@ Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
 
 O DuckDB não participa dessas quatro etapas. Os schemas, volumes e tabelas de execuções anteriores permanecem disponíveis; não há exclusão automática.
 
+Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOGO/SCHEMA/VOLUME/PASTA` ao `--from-raw`. O comando compara os hashes SHA-256 dos três JSONs **e do manifesto** no volume com a cópia local antes de usar a pasta. Para uma conferência independente, `python3 -m src.comparar_entrega data/raw/ID_DA_COLETA output/databricks/runs/ID_DA_ENTREGA` compara todas as linhas e colunas com a referência DuckDB e retorna erro se houver diferença.
+
 Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
 
 ```bash

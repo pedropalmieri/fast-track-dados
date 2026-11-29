@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import json
+import re
 from pathlib import Path
 from uuid import uuid4
 
@@ -48,7 +49,9 @@ def export(db: Warehouse, schema: str, volume: str, local: Path, report: dict) -
                 raise ValueError(f"Releitura divergente: {table}/{year}")
 
 
-def executar(raw: Path | None, config: Config, output: Path) -> Path:
+def executar(raw: Path | None, config: Config, output: Path, remote_raw: str | None = None) -> Path:
+    if remote_raw and (not raw or not re.fullmatch(r"/Volumes/(?:[a-zA-Z0-9_-]+/){3}[a-zA-Z0-9_/-]+", remote_raw)):
+        raise ValueError("Use --remote-raw com --from-raw e um caminho de volume sem caracteres especiais.")
     run = uuid4().hex[:12]
     schema = f"workspace.fast_track_run_{run}"
     volume = f"/Volumes/workspace/fast_track_run_{run}/arquivos"
@@ -63,13 +66,22 @@ def executar(raw: Path | None, config: Config, output: Path) -> Path:
         db = Warehouse()
         db.sql(f"CREATE SCHEMA {schema}")
         db.sql(f"CREATE VOLUME {schema}.arquivos")
-        dest = "dbfs:" + volume + "/raw"
-        db.fs("mkdir", dest)
-        for name in (*FILES, "manifest.json"):
-            db.fs("cp", str(raw / name), f"{dest}/{name}")
+        source = remote_raw or volume + "/raw"
+        if not remote_raw:
+            dest = "dbfs:" + source
+            db.fs("mkdir", dest)
+            for name in (*FILES, "manifest.json"):
+                db.fs("cp", str(raw / name), f"{dest}/{name}")
+        hashes = dict(db.sql(f"SELECT _metadata.file_name, sha2(content, 256) "
+                             f"FROM read_files('{source}/*.json', format => 'binaryFile')"))
+        expected = {name: hashlib.sha256((raw / name).read_bytes()).hexdigest()
+                    for name in (*FILES, "manifest.json")}
+        if hashes != expected:
+            raise ValueError("Os quatro arquivos no volume nao correspondem aos brutos locais.")
+        report["raw_volume"] = source
         for table in KEYS:
             query = (SQL / f"{table}_databricks.sql").read_text()
-            query = query.replace("{{raw}}", volume + "/raw").replace("{{schema}}", schema)
+            query = query.replace("{{raw}}", source).replace("{{schema}}", schema)
             db.sql(f"CREATE TABLE {schema}.{table} USING DELTA AS {query}")
         report.update(audit(db, schema, manifest))
         export(db, schema, volume, local, report)
@@ -88,6 +100,7 @@ def executar(raw: Path | None, config: Config, output: Path) -> Path:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--from-raw", type=Path)
+    parser.add_argument("--remote-raw", help="Reusar os quatro arquivos de um volume conferindo SHA-256.")
     parser.add_argument("--output", type=Path, default=Path("output/databricks"))
     for flag, default in [("start-year", Config.start_year), ("end-year", Config.end_year),
                           ("max-pages", 1), ("per-page", 100)]:
@@ -95,4 +108,4 @@ if __name__ == "__main__":
     parser.add_argument("--interval", type=float, default=1.0)
     args = parser.parse_args()
     print(executar(args.from_raw, Config(args.start_year, args.end_year, args.max_pages,
-                                         args.per_page, args.interval), args.output))
+                                         args.per_page, args.interval), args.output, args.remote_raw))
