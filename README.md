@@ -137,6 +137,12 @@ Os 592 pares pertencem à nova coleta. Os 591 pares de `workspace.fast_track_dad
 
 ### Consultar as views no Databricks
 
+Na migração, os três agregados complementares têm consultas próprias em `sql/`:
+`institution_annual_databricks.sql` conta trabalhos por ID de instituição e ano;
+`geography_databricks.sql` conta trabalhos distintos por local e divide pelo total **coletado** no ano;
+`topics_databricks.sql` usa cada trabalho uma vez para calcular temas e acesso aberto.
+O marcador `{{schema}}` representa o schema da execução, não o da entrega histórica.
+
 Na raiz do repositório, use Python e a Databricks CLI autenticada para ler as views de `workspace.fast_track_dados` pelo SQL Warehouse. Essa integração é opcional: não executa o ETL, não publica arquivos e não precisa de chave do OpenAlex. As views refletem a entrega carregada no volume, não uma nova execução local.
 
 ```bash
