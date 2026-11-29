@@ -55,6 +55,14 @@ Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
 
 O DuckDB não participa dessas quatro etapas. Os schemas, volumes e tabelas de execuções anteriores permanecem disponíveis; não há exclusão automática.
 
+**Execução validada: `267adc0cb454`.** A primeira tentativa de repetir o upload excedeu o tempo limite e não foi publicada. Na execução aprovada, reutilizei os brutos do piloto, conferi os quatro hashes e processei os dados no warehouse. As 19 verificações passaram; o aviso de coleta parcial é esperado para 100 trabalhos por ano. Conferi os 15 Parquets Snappy contra o DuckDB usando os mesmos JSONs: zero diferenças nas cinco tabelas. Contagens: `production` 592, `annual` 3, `institution_annual` 313, `geography` 234 e `topics` 270. O [relatório desta execução](output/databricks/runs/267adc0cb454/quality_report.json) acompanha os arquivos.
+
+```sql
+SELECT year, source_available_works, works_count, oa_count, citations
+FROM workspace.fast_track_run_267adc0cb454.annual
+ORDER BY year;
+```
+
 Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOGO/SCHEMA/VOLUME/PASTA` ao `--from-raw`. O comando compara os hashes SHA-256 dos três JSONs **e do manifesto** no volume com a cópia local antes de usar a pasta. Para uma conferência independente, `python3 -m src.comparar_entrega data/raw/ID_DA_COLETA output/databricks/runs/ID_DA_ENTREGA` compara todas as linhas e colunas com a referência DuckDB e retorna erro se houver diferença.
 
 Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
