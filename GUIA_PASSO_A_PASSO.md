@@ -1,6 +1,6 @@
 # Guia do projeto, do começo até a saída
 
-Este é o roteiro para ler, executar e explicar o desafio. O [README](README.md) é a entrada rápida. Aqui ficam o motivo das escolhas, o caminho dos dados e a leitura dos trechos do código.
+Este roteiro registra a primeira implementação, em DuckDB, apenas como histórico. Os comandos abaixo descrevem aquela versão, não a entrega atual. Para executar ou conferir a entrega, siga o [passo a passo no Databricks SQL](README.md#como-rodar).
 
 Os números de linha abaixo se referem à versão entregue. Separei linhas que fazem parte da mesma operação na mesma explicação. Linhas em branco apenas separam os blocos; comentários e docstrings explicam a intenção. Se o código mudar, confira também essas referências.
 

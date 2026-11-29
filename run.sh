@@ -8,4 +8,4 @@ if [ ! -x .venv/bin/python ]; then
     "${PYTHON:-python3}" -m venv .venv
 fi
 .venv/bin/python -m pip install --disable-pip-version-check --quiet -r requirements.txt
-exec .venv/bin/python -m src.pipeline "$@"
+exec .venv/bin/python -m src.entrega_databricks "$@"
