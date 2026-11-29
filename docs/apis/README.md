@@ -1,6 +1,6 @@
 # APIs, cruzamento dos dados e escolha dos Parquets
 
-Este README explica o que foi usado das APIs, como repetir uma chamada e como os dados chegam às tabelas finais. Voltar ao [README principal](../../README.md) ou ao [guia do código](../../GUIA_PASSO_A_PASSO.md).
+Este guia acompanha a entrega Databricks `267adc0cb454`: o Python coleta, o Databricks SQL transforma e as cinco tabelas Delta são exportadas para Parquet. Para executar ou consultar o resultado, veja o [README principal](../../README.md). O [guia da primeira implementação](../../GUIA_PASSO_A_PASSO.md) é histórico.
 
 As consultas e a documentação oficial foram conferidas em **22/11/2026**. As APIs podem mudar depois dessa data. Os exemplos JSON abaixo mostram só os campos de interesse, não toda a resposta de cada serviço.
 
@@ -89,7 +89,9 @@ print(page['meta']['count'])
 print(len(page['results']))
 ```
 
-`meta.count` informa o tamanho do filtro. `len(results)` informa o tamanho da página recebida. Na entrega, esses valores foram bem diferentes: por exemplo, a API informou 297.433 trabalhos para 2023, mas foram baixados cem.
+`meta.count` informa o tamanho do filtro. `len(results)` informa o tamanho da página recebida. Para 2023, o [manifesto da entrega](../../output/databricks/runs/267adc0cb454/quality_report.json) registrou 300.048 disponíveis e cem coletados. Repetir a consulta hoje pode dar outro total; o índice da fonte muda.
+
+**Da resposta ao arquivo:** o Python junta os objetos de `results` das páginas e anos em uma única lista em `works.json`. Por isso o SQL lê `id` e `authorships` diretamente, não `results[].id`. O cursor serve apenas para a próxima chamada; o total do filtro vai para `manifest.json`, em `coverage[].available`. Da mesma forma, `institutions.json` contém uma lista de instituições, sem o envelope `meta/results`. O IBGE já devolve uma lista, salva em `municipalities.json`.
 
 ### Formato esperado da resposta
 
@@ -148,7 +150,7 @@ Este exemplo é didático: `W_EXEMPLO`, `I_EXEMPLO` e o título não são um reg
 | `authorships[].institutions[].id, display_name` | Textos | Chave e nome da instituição |
 | `authorships[].institutions[].country_code` | Texto | Mantém instituições brasileiras no desaninhamento |
 
-O schema de leitura está em [`src/transform.py`](../../src/transform.py). Ele lê os objetos aninhados como JSON, e o SQL faz as conversões. Campo opcional ausente pode continuar nulo; campo obrigatório inválido ou fora do período é barrado na auditoria.
+O contrato de leitura está em [`sql/production_databricks.sql`](../../sql/production_databricks.sql): `read_files` declara as listas (`ARRAY`) e os objetos (`STRUCT`); `try_cast` converte ano, data e citações. Uma data inválida vira nula e reprova a auditoria. Já citações ausentes podem continuar nulas; não significam zero.
 
 Dicionários oficiais: [trabalhos](https://help.openalex.org/data/works/attributes/) e [autorias](https://help.openalex.org/data/authorships/).
 
@@ -177,7 +179,7 @@ curl 'https://api.openalex.org/works/W4313488537'
 
 Essa resposta é **um objeto de trabalho**, sem a lista `results` e sem o bloco `meta` da paginação. O código usa o campo `authorships` desse objeto. O endpoint individual também tem um limite de milhares de autores; não é uma garantia de detalhe infinito.
 
-Na entrega, nove trabalhos passaram por essa consulta. A regra surgiu depois que a auditoria encontrou três trabalhos sem afiliação brasileira visível na listagem. Veja [o registro do problema](../../APRENDIZADOS.md).
+Na coleta usada pela entrega Databricks, sete trabalhos passaram por essa consulta (`expanded_authorships` no manifesto). A origem da regra está no [registro da primeira implementação](../../APRENDIZADOS.md).
 
 ## 6. Buscar instituições: `GET /institutions`
 
@@ -270,24 +272,25 @@ Abaixo está um recorte da resposta de São Paulo, com os campos usados pelo có
 | `[].regiao-imediata.regiao-intermediaria.UF.nome` | Texto | `state` |
 | `[].regiao-imediata.regiao-intermediaria.UF.regiao.nome` | Texto | `region` |
 
-Os nomes com hífen precisam ser tratados como nomes de chave, não como subtração. No SQL, uso aspas no caminho JSON, por exemplo `$."regiao-intermediaria".UF.sigla`.
+Os nomes com hífen precisam ser tratados como nomes de campo, não como subtração. O SQL do Databricks usa crases nesses nomes ao acessar a estrutura e dá o apelido `uf` ao objeto da UF. Assim, `uf.sigla` vira `state_code`.
 
 Documentação: [IBGE Localidades](https://servicodados.ibge.gov.br/api/docs/localidades). Para este projeto, não foi assumido um limite numérico oficial de chamadas do IBGE; o cliente já usa uma espera conservadora.
 
 ## 8. Como as fontes são cruzadas, passo a passo
 
-O SQL completo está em [`sql/transform.sql`](../../sql/transform.sql).
+O SQL completo está em [`sql/production_databricks.sql`](../../sql/production_databricks.sql).
 
 ### Passo 1: abrir autores e instituições
 
 ```sql
-FROM works w,
-     LATERAL json_each(w.authorships) a,
-     LATERAL json_each(a.value, '$.institutions') i
-WHERE json_extract_string(i.value, '$.country_code') = 'BR'
+SELECT w.work_id, i.id AS institution_id, min(i.display_name) AS institution_name
+FROM works w, LATERAL explode(w.authorships) a(author),
+     LATERAL explode(a.author.institutions) inst(i)
+WHERE i.country_code = 'BR'
+GROUP BY w.work_id, i.id
 ```
 
-O primeiro `json_each` abre autores. O segundo abre as instituições de cada autor. O `WHERE` mantém somente as brasileiras. O `SELECT DISTINCT` da consulta completa remove pares repetidos de trabalho e instituição.
+O primeiro `explode` abre a lista de autorias. O segundo abre as instituições de cada autoria. O filtro mantém as brasileiras. Se dois autores citarem a mesma instituição, o agrupamento pelos dois IDs gera um único vínculo, mesmo que o nome esteja escrito de duas formas.
 
 ### Passo 2: ligar a afiliação ao detalhe da instituição
 
@@ -295,7 +298,7 @@ A chave aqui é o ID do OpenAlex: `institution_id`. Esse é um cruzamento por id
 
 ### Passo 3: preparar nomes para o cruzamento geográfico
 
-A macro `normalizar` aplica `trim`, `strip_accents` e `lower`. Assim, por exemplo, `São Paulo` e `sao paulo` ficam comparáveis. Ela não corrige erros de digitação nem faz busca por nome parecido.
+`trim` remove espaços nas pontas e a comparação `COLLATE UNICODE_CI_AI` ignora diferenças de maiúsculas e acentos. Assim, `São Paulo` e `sao paulo` podem corresponder. Isso não corrige erros de digitação nem busca nomes parecidos.
 
 Há uma regra explícita: `Federal District` vira `Distrito Federal` para comparar a UF. Esse foi um caso real encontrado na auditoria, não uma tradução automática de qualquer texto.
 
@@ -310,9 +313,9 @@ Só comparar cidade seria arriscado porque municípios de UFs diferentes podem t
 
 ### Passo 5: preservar falhas e acrescentar os códigos
 
-O cruzamento geográfico usa `LEFT JOIN`. Se não houver correspondência, a afiliação permanece e as colunas do IBGE ficam nulas. `geo_status` registra o motivo, e a auditoria lista as instituições afetadas.
+O cruzamento geográfico usa `LEFT JOIN`. Se não houver correspondência, a afiliação permanece e as colunas do IBGE ficam nulas. Para localizar esses casos, consulte `geo_status` em `production`: `instituicao_nao_retornada`, `localizacao_incompleta` ou `sem_correspondencia`. O relatório mede a proporção de nulos por coluna; ele não lista instituições.
 
-Quando encontra o município, o código acrescenta ID oficial, nome, sigla e nome da UF e região brasileira. Na entrega, os 591 pares encontraram município: 567 sem tradução de UF e 24 com a regra do Distrito Federal.
+Quando encontra o município, o SQL acrescenta ID oficial, nome, sigla e nome da UF e região brasileira. Na entrega Databricks, os 592 vínculos encontraram município: 568 sem tradução de UF e 24 com a regra do Distrito Federal.
 
 ### Passo 6: contar na unidade correta
 
@@ -335,7 +338,7 @@ Por isso, a soma por localidades ou instituições pode ultrapassar o total de t
 | Trabalhos sem lista `results` ou sem `meta.count` | Recusa a resposta fora do formato esperado |
 | Lista de municípios vazia ou com outro formato | Interrompe a coleta |
 | Datas inválidas, chaves nulas ou duplicadas | A auditoria reprova a entrega antes de gravar Parquet |
-| Município não encontrado | Preserva a linha, registra nulo e gera aviso e lista de pendências |
+| Município não encontrado | Preserva o vínculo com campos do IBGE nulos e indica a situação em `production.geo_status` |
 | Limite de páginas atingido | Marca coleta parcial; não considera isso cobertura completa |
 
 O programa salva os JSONs em `data/raw/<id>/`: `works.json`, `institutions.json`, `municipalities.json` e `manifest.json`. O manifesto guarda fontes, período, forma de seleção, cobertura e hashes. A chave não é copiada para ele.
@@ -368,15 +371,11 @@ Salvar os indicadores no mesmo formato foi uma conveniência, não uma regra ext
 
 Parquet guarda dados por colunas e preserva tipos. Isso combina com consultas que leem só algumas colunas, como ano e contagem. Snappy comprime os arquivos. A pasta `year=2023` permite localizar um período sem misturar tudo em um único arquivo.
 
-Não foi feito um benchmark para afirmar que Parquet é mais rápido neste recorte de 300 trabalhos. A escolha atende ao enunciado e mantém um formato útil caso o conjunto cresça. O DuckDB já grava e lê esse formato, então não foi necessário instalar outra biblioteca só para isso.
+Não foi feito um benchmark para afirmar que Parquet é mais rápido neste recorte de 300 trabalhos. Quem escreve os Parquets é o warehouse do Databricks; o Python usa PyArrow para conferir contagem e compressão na cópia baixada. DuckDB não participa da entrega atual.
 
-## 11. Conferências feitas
+## 11. Como conferir
 
-- Consultas reais das duas APIs, usando os mesmos endpoints do código.
-- Consulta individual dos trabalhos com lista longa de autores.
-- Consulta de cinquenta instituições com `per_page=50`, conferindo os cinquenta IDs retornados.
-- Testes simulados de paginação, erros HTTP e autores truncados.
-- Testes de cidades homônimas, DF, nulos, datas, duplicatas e leitura do Parquet.
-- Execução ponta a ponta e auditoria do recorte final.
-
-Para ler o código por linhas e entender o restante do fluxo, siga o [guia passo a passo](../../GUIA_PASSO_A_PASSO.md). Para ver os números e os limites da interpretação, consulte [RESULTADOS.md](../../RESULTADOS.md).
+1. **Coleta e comportamento do programa, sem rede:** na raiz, após preparar o ambiente, rode `.venv/bin/python -m unittest discover -s tests`. As respostas simuladas permitem testar paginação, autorias longas e falhas sem gastar a cota da API. Isso não verifica se o serviço está disponível agora.
+2. **Origem da entrega:** siga o [apontador oficial](../../output/databricks/latest.json) até o relatório da execução. Em `source_manifest`, confira o período, os totais por ano e os hashes dos brutos. Em `tables`, veja linhas e proporções de nulos.
+3. **Dados publicados:** com o perfil Databricks autenticado, execute `.venv/bin/python -m src.conferir_publicacao`. Zero diferenças nos dois sentidos confirma que as cinco tabelas Delta e os Parquets do volume contêm as mesmas linhas, inclusive repetições.
+4. **Nova coleta:** siga [Como rodar](../../README.md#como-rodar) para consultar as APIs de verdade e gerar uma saída separada. Para reproduzir o tratamento com a mesma entrada, use [Reprocessar sem consultar as APIs](../../README.md#reprocessar-sem-consultar-as-apis).
