@@ -6,7 +6,7 @@ A ideia é olhar para os trabalhos ligados a instituições brasileiras: como a 
 
 O fluxo principal usa Python para extrair e Databricks SQL para transformar e publicar. A primeira implementação com DuckDB continua disponível para referência. Os resultados de `RESULTADOS.md` são da entrega histórica, não de uma nova coleta.
 
-Para acompanhar a implementação por arquivo e por linhas, leia o [guia passo a passo](GUIA_PASSO_A_PASSO.md). Ele explica as escolhas, os comandos, os testes e as colunas da entrega.
+**Autor: Pedro Palmieri.** Para acompanhar a versão no Databricks, comece por [Como rodar](#como-rodar). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
 
 O [README das APIs](docs/apis/README.md) traz as chamadas, os JSONs esperados, o cruzamento entre as fontes e a diferença entre o que o desafio pediu e a escolha de salvar indicadores em Parquet.
 
@@ -16,7 +16,7 @@ A [apresentação do desafio](APRESENTACAO_DESAFIO.md) conta em primeira pessoa 
 
 Mantive a proposta inicial do repositório. O OpenAlex tem autores e instituições dentro de listas, o que permite praticar o desaninhamento em SQL. O IBGE entra com os códigos oficiais de município, estado e região. As duas fontes têm papéis diferentes e uma ligação que dá para explicar e conferir.
 
-Usei DuckDB porque ele roda junto com o Python, lê JSON e grava Parquet. Assim não precisei montar um banco ou um serviço à parte só para este desafio.
+Comecei com DuckDB para testar o cruzamento no computador. Na migração, mantive essa versão para responder a uma pergunta: usando os mesmos JSONs, o Databricks devolve as mesmas linhas e valores?
 
 | Fonte | O que busco | Documentação |
 |---|---|---|
@@ -25,11 +25,11 @@ Usei DuckDB porque ele roda junto com o Python, lê JSON e grava Parquet. Assim 
 
 ## Por que usei SQL?
 
-O item 2.2 do [enunciado](desafio/FT03_Engenharia_PRJ01_Python.pdf) pede desaninhar coleções complexas usando SQL. No OpenAlex, cada trabalho tem uma lista de autores, e cada autor pode ter uma lista de instituições. Usei `json_each` no DuckDB para abrir essas listas em linhas.
+O item 2.2 do [enunciado](desafio/FT03_Engenharia_PRJ01_Python.pdf) pede desaninhar coleções complexas usando SQL. No OpenAlex, cada trabalho tem uma lista de autores, e cada autor pode ter uma lista de instituições. No [SQL de produção](sql/production_databricks.sql), o primeiro `explode` abre os autores; o segundo abre as instituições de cada autor.
 
 Depois, usei SQL para remover afiliações repetidas, converter tipos, cruzar cidade e UF com o IBGE e calcular as contagens. Por exemplo: se dois autores de um trabalho são da mesma instituição, esse trabalho deve contar uma vez para ela, não duas.
 
-Python cuida das chamadas às APIs, dos arquivos e da ordem das etapas. O SQL trata e consulta os dados depois da coleta. O DuckDB executa essas consultas dentro do programa Python, sem um servidor de banco separado. Seria possível tratar os JSONs só com Python, mas isso não atenderia ao requisito de SQL do desafio.
+**O que fica no Databricks?** Os JSONs e o manifesto ficam em um volume do Unity Catalog. O SQL Warehouse lê esses arquivos, cria as cinco tabelas Delta e grava os Parquets em outro diretório do volume de saída. O relatório de qualidade também fica nesse volume. O Python roda na máquina que inicia `run.sh`: consulta as APIs, envia os comandos ao warehouse e baixa uma cópia da entrega. Não é necessário ter o DuckDB em execução, nem existe um job agendado no workspace.
 
 ## O que a análise cobre
 
@@ -68,7 +68,7 @@ Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOG
 Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
 
 ```bash
-git clone https://github.com/pedropalmieri/fast-track-dados.git
+git clone --branch feat/databricks-entrega https://github.com/pedropalmieri/fast-track-dados.git
 cd fast-track-dados
 ./run.sh
 ```
@@ -180,18 +180,21 @@ src/
   config.py       período e limites da coleta
   http_client.py  chamadas HTTP, intervalo e novas tentativas
   extract.py      coleta e manifesto dos arquivos brutos
-  transform.py    carrega os JSONs e executa o SQL
-  quality.py      verificações e avisos de qualidade
-  persist.py      grava e relê os Parquets
-  pipeline.py     liga as etapas e recebe os argumentos
-  consultar_views.py  consulta opcional das views publicadas no Databricks
+  entrega_databricks.py  organiza o fluxo principal e confere os Parquets baixados
+  warehouse.py           envia SQL e arquivos usando a conta autenticada na CLI
+  databricks_quality.py  consulta as cinco tabelas para montar o relatório
+  comparar_entrega.py    compara os Parquets com a referência DuckDB
+  consultar_views.py     lê as views da entrega histórica
+  pipeline.py, transform.py, quality.py, persist.py  fluxo local de referência
 sql/
-  transform.sql   desaninhamento, JOIN e indicadores
+  *_databricks.sql  uma consulta por tabela final no warehouse
+  transform.sql     consultas da referência DuckDB
 docs/apis/        chamadas das APIs, exemplos JSON e regras do cruzamento
 tests/            testes com dados pequenos e respostas simuladas
 output/
-  latest.json     aponta para a última entrega aprovada
-  runs/<id>/      relatório e tabelas particionadas por ano
+  databricks/latest.json  schema e caminho da última entrega Databricks aprovada
+  databricks/runs/<id>/   relatório e cópia local dos Parquets do warehouse
+  latest.json, runs/      entrega histórica
 ```
 
 Separei os arquivos por responsabilidade para conseguir corrigir uma etapa sem mexer no fluxo todo. Não usei camadas ou ferramentas extras que não eram necessárias para executar o desafio.
@@ -213,7 +216,7 @@ Um trabalho pode aparecer em mais de uma cidade ou estado. Por isso, as particip
 
 A auditoria verifica tipos, campos obrigatórios, proporção de nulos por coluna, chaves únicas, datas, intervalos e contagens antes e depois dos cruzamentos. Ela também confere a cobertura informada pela fonte.
 
-Erros de estrutura ou consistência bloqueiam a gravação dos Parquets. Coleta parcial e campos opcionais ausentes ficam como avisos. O relatório inclui as instituições sem município e os dados da coleta, com data, cobertura e hashes.
+No Databricks, uma chave repetida reprova a tabela. Já um município desconhecido não apaga o trabalho: o campo fica nulo e sua proporção aparece em `tables.production.null_ratio`. O aviso `incomplete_collection` significa que a coleta não esgotou os trabalhos disponíveis na fonte; não significa que faltou baixar um arquivo Parquet.
 
 | Pasta na execução | Conteúdo | Uma linha representa |
 |---|---|---|
@@ -251,7 +254,7 @@ Essa diferença reforça o cuidado com a origem dos dados: as fontes podem mudar
 - Erro 429 ou 5xx: o cliente tenta de novo, com espera crescente e respeito ao `Retry-After`. Depois de quatro tentativas, para.
 - Falha de conexão: confira a rede. Há timeout de conexão e leitura.
 - Qualidade reprovada: veja os checks em `quality_report.json`. Não há Parquet novo nessa execução.
-- Outras falhas: veja `failure.json` na pasta da execução. A mensagem guarda a classe do erro, sem copiar URLs que poderiam conter credenciais.
+- Outras falhas: no fluxo Databricks, abra `quality_report.json` na pasta da tentativa e confira `error_type`. No fluxo histórico DuckDB, o arquivo correspondente é `failure.json`.
 
 O programa retorna código diferente de zero em caso de falha. A última entrega aprovada continua disponível.
 

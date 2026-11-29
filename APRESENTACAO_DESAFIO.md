@@ -1,5 +1,7 @@
 # Como resolvi o desafio de dados com Python e SQL
 
+**Para apresentar a migração:** a primeira versão, descrita abaixo, usava DuckDB. Na entrega Databricks, comece no Catalog Explorer em `workspace.fast_track_run_267adc0cb454`. Abra `production` e mostre por que 300 trabalhos ocupam 592 linhas: um artigo pode ter mais de uma instituição. Depois abra `annual`: são três linhas, uma por ano, sem repetir as citações de um artigo. Por último, abra o volume `arquivos`: em `parquet/` ficam as cinco saídas por ano; em `quality_report.json` estão os checks. O [README](README.md#como-rodar) explica como reproduzir essa passagem dos brutos à entrega.
+
 Desenvolvi este projeto como prática após a **Trilha Engenharia de Dados POD TILLER**, disponibilizada pela Compass UOL na Udemy. Minha ideia foi aplicar os estudos em uma atividade que passasse por coleta, tratamento, cruzamento, qualidade e entrega dos dados.
 
 Neste documento eu conto o caminho que segui, os arquivos que criei, os problemas que encontrei e o que consegui obter. Ao longo das etapas, deixei perguntas curtas para explicar por que escolhi cada caminho e qual resultado eu esperava. O código está organizado em [`src/`](src/), as consultas estão em [`sql/transform.sql`](sql/transform.sql) e os resultados estão em [`output/`](output/).
