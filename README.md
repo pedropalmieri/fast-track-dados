@@ -164,7 +164,51 @@ print(sorted(linhas, key=lambda linha: linha["year"]))
 
 ## Como rodar
 
-**Fluxo principal: Databricks SQL.** Use a CLI com OAuth (`databricks auth login --host https://SEU-WORKSPACE --profile fast-track`), um SQL Warehouse e permissão de criar schemas no catálogo `workspace`. Com mais de um warehouse, defina `DATABRICKS_WAREHOUSE_ID`. O comando `./run.sh` inicia exclusivamente o fluxo Databricks.
+**Só quer ver os resultados?** Abra o notebook em [Consumir a entrega publicada](#consumir-a-entrega-publicada). O botão **Run all** consulta o que já existe. O roteiro abaixo é para quem vai executar pelo terminal; ele distingue a conferência da entrega existente da criação de outra.
+
+### Primeira execução
+
+**1. Preparar a máquina.** Use Bash, Git e Python com `venv` (versão testada: Python 3.13). Para falar com o workspace, instale a [Databricks CLI](https://docs.databricks.com/aws/en/dev-tools/cli/install). No terminal:
+
+```bash
+git clone --branch feat/databricks-entrega https://github.com/pedropalmieri/fast-track-dados.git
+cd fast-track-dados
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+O resultado esperado é `OK` nos 16 testes. Eles usam respostas simuladas e arquivos pequenos: passar aqui confirma o funcionamento local, não a conexão com as APIs ou com o Databricks.
+
+**2. Confirmar o acesso.** Substitua o endereço abaixo pelo do seu workspace. O login abre o navegador; não cole senha nem token no código.
+
+```bash
+databricks auth login --host https://SEU-WORKSPACE --profile fast-track
+databricks warehouses list --profile fast-track
+```
+
+Com um único warehouse, o programa seleciona o ID automaticamente. Se a lista tiver mais de um, rode `export DATABRICKS_WAREHOUSE_ID='ID_ESCOLHIDO'`. Em outro workspace, as tabelas da apresentação não existem automaticamente: você pode criar sua própria execução se tiver permissão de escrita no catálogo `workspace`.
+
+**3. Conferir a entrega existente (somente leitura).** No workspace da apresentação, execute:
+
+```bash
+.venv/bin/python -m src.conferir_publicacao
+```
+
+Para cada uma das cinco tabelas, espere `0` em `faltam_no_parquet` e `sobram_no_parquet`. É o warehouse que compara os dados. O terminal recebe apenas as contagens.
+
+**4. Criar uma execução pequena.** Este passo consulta as APIs e **cria objetos no Databricks**. Comece com três trabalhos para aprender o caminho sem trocar a entrega de apresentação:
+
+```bash
+./run.sh --start-year 2025 --end-year 2025 --per-page 3 --output data/primeira-execucao
+cat data/primeira-execucao/latest.json
+```
+
+**5. Abrir o que acabou de gerar.** No arquivo acima, `schema` é o nome a procurar em **Catalog → workspace**. Abra `annual`: a execução solicitou um único ano. O campo `path` indica a pasta dentro de `data/primeira-execucao/` que contém o relatório `quality_report.json`. Procure `status: passed`; `incomplete_collection` é esperado numa coleta limitada. Se o comando falhar, abra o relatório da **tentativa**, em `runs/<id>/`, e não o de uma execução anterior.
+
+O notebook da apresentação aponta para um schema fixo, e `src.conferir_publicacao` lê `output/databricks/latest.json`. Nenhum dos dois muda de destino só porque você passou `--output`. Para examinar a sua execução, use o `schema` indicado no passo 5 nas [consultas de exemplo](#exemplos-no-sql-editor).
+
+### Caminho dos dados
 
 1. **Entrada:** `./run.sh` coleta as duas APIs. Para reusar a coleta sem acessar as fontes, execute `./run.sh --from-raw data/raw/ID_DA_COLETA`. O Python confere os hashes e envia apenas os três JSONs e o manifesto ao volume da execução.
 2. **Transformação:** o warehouse cria cinco tabelas Delta em `workspace.fast_track_run_<id>`. O SQL de `production` desaninha e cruza as fontes; as outras quatro tabelas agregam esses resultados. Cada execução tem seu próprio schema para não misturar coletas.
@@ -183,15 +227,7 @@ ORDER BY year;
 
 Para reprocessar sem repetir o upload, acrescente `--remote-raw /Volumes/CATALOGO/SCHEMA/VOLUME/PASTA` ao `--from-raw`. O comando compara os hashes SHA-256 dos três JSONs **e do manifesto** no volume com a cópia local antes de usar a pasta.
 
-Testado com Python 3.13. É preciso ter Git, Python com suporte a `venv` e internet para instalar as bibliotecas e consultar as APIs.
-
-```bash
-git clone --branch feat/databricks-entrega https://github.com/pedropalmieri/fast-track-dados.git
-cd fast-track-dados
-./run.sh
-```
-
-O script cria `.venv`, instala as versões de `requirements.txt` e executa o pipeline. Por padrão, usa os três anos anteriores ao ano atual, com uma página de 100 trabalhos por ano. Para repetir o período desta entrega:
+O `run.sh` prepara `.venv` se ela não existir, instala as versões de `requirements.txt` e executa o pipeline. Por padrão, usa os três anos anteriores ao ano atual, com uma página de 100 trabalhos por ano. Para repetir **o período e o tamanho do recorte** da apresentação e aprovar uma nova saída no destino padrão (os dados das APIs podem ter mudado):
 
 ```bash
 ./run.sh --start-year 2023 --end-year 2025 --max-pages 1 --per-page 100
