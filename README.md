@@ -370,6 +370,16 @@ Em `annual`, `source_available_works` é o total do filtro da API e `national_gr
 
 ## Testes
 
+**Teste novo, com retomada de upload.** Rodei `./run.sh` com `--start-year 2025 --end-year 2025 --per-page 3` e saída isolada. O Python coletou as duas APIs. A tentativa `f19086aa5ce1` excedeu os 300 segundos no envio de `municipalities.json`; não tratei essa tentativa como aprovada. Antes de coletar tudo outra vez, conferi os arquivos no volume, completei a etapa de envio e reutilizei os mesmos brutos:
+
+```bash
+./run.sh --from-raw data/raw/f19086aa5ce1 \
+  --remote-raw /Volumes/workspace/fast_track_run_f19086aa5ce1/arquivos/raw \
+  --output data/teste-databricks
+```
+
+Esse comando pressupõe os brutos no computador; em outro clone baixe a pasta do volume primeiro, como em **Como rodar**. Ele confere os quatro hashes e cria um novo schema (não tenta continuar escrevendo na tabela de uma tentativa anterior). A execução aprovada foi `f1756ccab8f5`: 3 vínculos, 1 linha anual, 3 linhas por instituição/ano, 7 linhas geográficas e 3 temas/ano. O relatório em `workspace.fast_track_run_f1756ccab8f5.arquivos` registrou 19 checks aprovados e apenas `incomplete_collection`. A comparação das cinco saídas com o DuckDB também retornou zero diferenças. A entrega principal de 300 trabalhos permaneceu intacta.
+
 **Conferência do notebook e dos arquivos publicados.** Executei as sete consultas de `sql/conferir_entrega.sql` no SQL Warehouse. Além de contar linhas, comparei cada tabela Delta com seus Parquets usando `EXCEPT ALL` nos dois sentidos, selecionando as mesmas colunas na mesma ordem (inclusive o ano da partição). Nas cinco comparações não faltou nem sobrou linha. Esse teste verifica o conteúdo da exportação, enquanto a comparação com DuckDB verifica a transformação usando os mesmos brutos.
 
 **Conferência em 29/11/2026 (sem nova coleta).** Executei os 24 testes locais e comparei todas as linhas das cinco saídas com o DuckDB nos mesmos brutos: nenhuma diferença. No workspace, conferi os tipos dos objetos, li as cinco tabelas e os Parquets correspondentes e executei os seis exemplos SQL da seção de consumo. Cada tabela tinha três arquivos, com as contagens indicadas acima. O `quality_report.json` remoto era idêntico à cópia versionada: 19 checks aprovados e um aviso de coleta parcial. O exemplo com PyArrow leu os resultados anuais sem usar o workspace.
