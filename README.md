@@ -6,7 +6,7 @@ A ideia é olhar para os trabalhos ligados a instituições brasileiras: como a 
 
 O fluxo principal usa Python para extrair e Databricks SQL para transformar e publicar. A primeira implementação com DuckDB continua disponível para referência. Os resultados de `RESULTADOS.md` são da entrega histórica, não de uma nova coleta.
 
-**Autor: Pedro Palmieri.** Para acompanhar a versão no Databricks, comece por [Como rodar](#como-rodar). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
+**Autor: Pedro Palmieri.** Para explorar os resultados, comece por [Consumir a entrega publicada](#consumir-a-entrega-publicada). Para gerar outra entrega, siga [Como rodar](#como-rodar). Para verificar os resultados, consulte [Testes](#testes). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
 
 O [README das APIs](docs/apis/README.md) traz as chamadas, os JSONs esperados, o cruzamento entre as fontes e a diferença entre o que o desafio pediu e a escolha de salvar indicadores em Parquet.
 
@@ -43,6 +43,92 @@ Há dois conjuntos de números, e essa diferença é importante:
 Esse recorte não é aleatório nem representa toda a pesquisa brasileira. A ordenação favorece o começo do ano e pode incluir datas preenchidas como 1º de janeiro. Não use os rankings do recorte como ranking nacional.
 
 Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
+
+## Consumir a entrega publicada
+
+**Não é preciso clonar o projeto, consultar o OpenAlex ou rodar o ETL para ler os resultados.** No workspace da entrega, abra **SQL Editor**, selecione o SQL Warehouse e clique em **Run**. Para navegar pelas colunas, use **Catalog → workspace → fast_track_run_267adc0cb454**. Quem só vai ler precisa de acesso ao workspace e ao warehouse (`CAN USE`), `USE CATALOG`, `USE SCHEMA` e `SELECT` nas tabelas. Para abrir arquivos diretamente, precisa também de `READ VOLUME` no respectivo volume. Ter acesso ao GitHub não concede acesso ao Databricks.
+
+### Onde estão os dados
+
+O [latest.json da entrega Databricks](output/databricks/latest.json) identifica a execução aprovada nesta cópia do projeto. Para outra execução, leia o campo `schema` antes de copiar as consultas. A existência de um schema no catálogo não significa que ele passou na auditoria.
+
+| Objeto | Local conferido no workspace | Para que serve |
+|---|---|---|
+| Entrada da execução `267adc0cb454` | `/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e` | `works.json`, `institutions.json`, `municipalities.json` e `manifest.json`. A execução reutilizou estes quatro arquivos; não os procure em `arquivos/raw` nesta entrega. |
+| Dados tratados | `workspace.fast_track_run_267adc0cb454` | Cinco **tabelas Delta gerenciadas**. É a opção recomendada para SQL, gráficos e análises. |
+| Exportação | `/Volumes/workspace/fast_track_run_267adc0cb454/arquivos/parquet` | Cinco pastas, uma por tabela. Cada uma tem as partições `year=2023`, `year=2024` e `year=2025`. |
+| Auditoria | `/Volumes/workspace/fast_track_run_267adc0cb454/arquivos/quality_report.json` | Contagens, proporção de nulos, checks, aviso e manifesto. Há uma [cópia no Git](output/databricks/runs/267adc0cb454/quality_report.json). |
+| Entrega histórica | `workspace.fast_track_dados` | Cinco **views** dos Parquets originais. Elas não acompanham novas execuções. A diferença entre os 591 pares históricos e os 592 atuais é de coleta, não de formato. |
+
+### Qual tabela consultar
+
+| Pergunta | Tabela | O que uma linha representa | Linhas Delta / Parquet |
+|---|---|---|---:|
+| Quais instituições estão ligadas a um trabalho? | `production` | Trabalho + instituição brasileira; contém título, data, acesso aberto, citações e correspondência geográfica | 592 / 592 |
+| Qual o total informado pelo OpenAlex e quanto foi coletado? | `annual` | Ano; separa o total da fonte dos indicadores do recorte | 3 / 3 |
+| Quantos trabalhos do recorte estão ligados a uma instituição? | `institution_annual` | Ano + ID da instituição | 313 / 313 |
+| Como o recorte se distribui pelo território? | `geography` | Ano + nível (`municipio`, `estado` ou `regiao`) + ID do local | 234 / 234 |
+| Quais são os temas principais? | `topics` | Ano + tema principal; traz quantidade e proporção de acesso aberto | 270 / 270 |
+
+### Exemplos no SQL Editor
+
+**1. Conferir a base.** O resultado deve ser **592 vínculos, 300 trabalhos e 209 instituições**. Não some as citações de `production` para obter o total nacional: ali um mesmo artigo pode aparecer em várias instituições. Para as citações do *recorte*, use `annual.citations`.
+
+```sql
+SELECT count(*) AS vinculos, count(DISTINCT work_id) AS trabalhos,
+       count(DISTINCT institution_id) AS instituicoes
+FROM workspace.fast_track_run_267adc0cb454.production;
+```
+
+**2. Ler a série anual.** As colunas `total_na_fonte` e `coletados` respondem a perguntas diferentes. Os valores esperados são 300.048 e 100 (2023), 312.329 e 100 (2024), 300.671 e 100 (2025).
+
+```sql
+SELECT year, source_available_works AS total_na_fonte, works_count AS coletados,
+       round(100 * collection_coverage, 4) AS cobertura_pct,
+       round(100 * oa_share, 1) AS acesso_aberto_pct
+FROM workspace.fast_track_run_267adc0cb454.annual ORDER BY year;
+```
+
+**3. Explorar o recorte de 2025.** Execute as consultas separadamente. Use o ID, não só o nome, ao cruzar instituições; filtre o nível geográfico para não misturar municípios com estados.
+
+```sql
+SELECT institution_id, institution_name, works_count
+FROM workspace.fast_track_run_267adc0cb454.institution_annual
+WHERE year = 2025 ORDER BY works_count DESC, institution_id LIMIT 10;
+
+SELECT location_name, works_count, round(100 * share_of_collected_works, 1) AS participacao_pct
+FROM workspace.fast_track_run_267adc0cb454.geography
+WHERE year = 2025 AND level = 'estado' ORDER BY works_count DESC, location_id;
+
+SELECT topic, works_count, oa_share
+FROM workspace.fast_track_run_267adc0cb454.topics
+WHERE year = 2025 ORDER BY works_count DESC, topic LIMIT 10;
+```
+
+### Consumir os arquivos sem criar tabelas
+
+No SQL Editor, a função `read_files` permite conferir a exportação contra a tabela Delta. Leia a pasta de **uma** tabela por vez e preserve `year=...`: o ano está no nome da partição.
+
+```sql
+SELECT year, count(DISTINCT work_id) AS trabalhos
+FROM read_files('/Volumes/workspace/fast_track_run_267adc0cb454/arquivos/parquet/production',
+                format => 'parquet', partitionColumns => 'year')
+GROUP BY year ORDER BY year;
+```
+
+Sem acesso ao workspace, a [entrega no repositório](output/databricks/runs/267adc0cb454) contém os mesmos dados tratados. Na raiz do clone, com `requirements.txt` instalado, este exemplo usa Python e PyArrow, sem OAuth nem acesso às APIs:
+
+```python
+import json
+from pathlib import Path
+import pyarrow.parquet as pq
+
+base = Path("output/databricks")
+entrega = base / json.loads((base / "latest.json").read_text())["path"]
+anual = pq.read_table(entrega / "annual", partitioning="hive")
+linhas = anual.select(["year", "source_available_works", "works_count"]).to_pylist()
+print(sorted(linhas, key=lambda linha: linha["year"]))
+```
 
 ## Como rodar
 
