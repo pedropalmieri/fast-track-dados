@@ -1,5 +1,6 @@
 -- Substitua os marcadores pelo schema e pela pasta de brutos da mesma execucao.
 WITH works AS (
+  -- Um artigo com duas instituicoes ocupa duas linhas em production, mas suas citacoes contam uma vez.
   SELECT DISTINCT year, work_id, citations, is_oa
   FROM {{schema}}.production
 ), totals AS (
@@ -12,6 +13,7 @@ WITH works AS (
   FROM read_files('{{raw}}/manifest.json',
                   format => 'json', multiLine => true)
 ), years AS (
+  -- Partir do periodo solicitado deixa visivel um ano que ficou sem registros na coleta.
   SELECT explode(sequence(start_year, end_year)) AS year FROM manifest
 ), coverage AS (
   SELECT c.year, count(*) AS entries, max(c.available) AS available, max(c.fetched) AS fetched

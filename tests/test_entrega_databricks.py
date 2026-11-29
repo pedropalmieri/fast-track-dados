@@ -3,9 +3,13 @@ import json
 from pathlib import Path
 import tempfile
 import unittest
-from unittest.mock import Mock
+from unittest.mock import Mock, patch
 
-from src.entrega_databricks import FILES, export, verify
+import pyarrow as pa
+import pyarrow.parquet as pq
+
+from src.config import Config
+from src.entrega_databricks import FILES, executar, export, verify
 
 
 class EntregaTests(unittest.TestCase):
@@ -27,3 +31,40 @@ class EntregaTests(unittest.TestCase):
             export(warehouse, "workspace.teste", "/Volumes/teste", Path("."), {"status": "failed"})
         warehouse.sql.assert_not_called()
         warehouse.fs.assert_not_called()
+
+    def test_download_incompleto_preserva_entrega_anterior(self):
+        with tempfile.TemporaryDirectory() as name:
+            root = Path(name)
+            raw = root / "raw"
+            raw.mkdir()
+            for file in FILES:
+                (raw / file).write_bytes(b"[]")
+            digests = {file: hashlib.sha256(b"[]").hexdigest() for file in FILES}
+            (raw / "manifest.json").write_text(json.dumps({"sha256": digests}))
+            digests["manifest.json"] = hashlib.sha256((raw / "manifest.json").read_bytes()).hexdigest()
+            pointer = root / "latest.json"
+            pointer.write_text('{"run_id":"anterior"}')
+
+            def consulta(sql):
+                if "sha2(content" in sql:
+                    return list(digests.items())
+                if "GROUP BY year" in sql:
+                    return [["2025", "2"]]
+                return []
+
+            def copiar(*args):
+                if args[:2] == ("cp", "-r"):
+                    # O warehouse contou dois registros. O arquivo baixado só contém um.
+                    pq.write_table(pa.table({"work_id": ["W1"]}), Path(args[-1]) / "parte.parquet",
+                                   compression="snappy")
+
+            with patch("src.entrega_databricks.Warehouse") as warehouse, \
+                 patch("src.entrega_databricks.audit", return_value={"status": "passed"}):
+                warehouse.return_value.sql.side_effect = consulta
+                warehouse.return_value.fs.side_effect = copiar
+                with self.assertRaisesRegex(ValueError, "Releitura divergente"):
+                    executar(raw, Config(), root)
+
+            self.assertEqual(json.loads(pointer.read_text()), {"run_id": "anterior"})
+            report, = (root / "runs").glob("*/quality_report.json")
+            self.assertEqual(json.loads(report.read_text())["status"], "failed")

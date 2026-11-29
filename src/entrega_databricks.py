@@ -72,6 +72,7 @@ def executar(raw: Path | None, config: Config, output: Path, remote_raw: str | N
             db.fs("mkdir", dest)
             for name in (*FILES, "manifest.json"):
                 db.fs("cp", str(raw / name), f"{dest}/{name}")
+        # O manifesto define o total anual. Ele precisa ser da mesma coleta que os trabalhos.
         hashes = dict(db.sql(f"SELECT _metadata.file_name, sha2(content, 256) "
                              f"FROM read_files('{source}/*.json', format => 'binaryFile')"))
         expected = {name: hashlib.sha256((raw / name).read_bytes()).hexdigest()
@@ -87,6 +88,7 @@ def executar(raw: Path | None, config: Config, output: Path, remote_raw: str | N
         export(db, schema, volume, local, report)
         save_json(local / "quality_report.json", report)
         db.fs("cp", str(local / "quality_report.json"), f"dbfs:{volume}/quality_report.json")
+        # Se o download falhar, quem consulta latest.json ainda encontra a entrega anterior.
         temp = output / f".latest-{run}.json"
         save_json(temp, {"run_id": run, "schema": schema, "path": f"runs/{run}"})
         temp.replace(output / "latest.json")
