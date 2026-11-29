@@ -232,6 +232,18 @@ Em `annual`, `source_available_works` é o total do filtro da API e `national_gr
 
 ## Testes
 
+Há duas perguntas diferentes aqui. **Se um download vier incompleto, a última entrega continua disponível?** A suíte offline simula duas linhas no warehouse e apenas uma no Parquet baixado. O teste exige que a tentativa seja marcada como falha e que `latest.json` continue apontando para a entrega anterior.
+
+**O fluxo funciona partindo das APIs, sem brutos preparados?** Na execução isolada `35a42fbc787b`, coletei três trabalhos de 2025 sem `--from-raw` nem `--remote-raw`. O upload, as cinco tabelas Delta, os Parquets e o relatório foram gerados na mesma execução. No Catalog Explorer, o volume `workspace.fast_track_run_35a42fbc787b.arquivos` contém `raw/`, `parquet/` e `quality_report.json`. Foram 19 checks aprovados; o aviso de coleta parcial é esperado para três trabalhos. Foi um teste do caminho dos dados, não uma nova análise de 2025.
+
+Para repetir esse teste sem trocar o apontador da entrega principal:
+
+```bash
+./run.sh --start-year 2025 --end-year 2025 --per-page 3 --output data/teste-databricks
+```
+
+O comando acima usa as APIs e o warehouse. Para rodar **somente os testes locais**, use:
+
 ```bash
 .venv/bin/python -m unittest discover -s tests -v
 ```
