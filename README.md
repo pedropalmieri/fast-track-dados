@@ -42,7 +42,7 @@ Há dois conjuntos de números, e essa diferença é importante:
 
 Esse recorte não é aleatório nem representa toda a pesquisa brasileira. A ordenação favorece o começo do ano e pode incluir datas preenchidas como 1º de janeiro. Não use os rankings do recorte como ranking nacional.
 
-Veja os números e a leitura dos resultados em [RESULTADOS.md](RESULTADOS.md).
+Os números da versão atual estão em [Exemplos no SQL Editor](#exemplos-no-sql-editor). [RESULTADOS.md](RESULTADOS.md) preserva a análise da primeira coleta e, por isso, tem outros valores.
 
 ## Consumir a entrega publicada
 
@@ -282,43 +282,15 @@ Os JSONs brutos ficam em `data/raw/<id-da-execucao>/`, fora do Git. Depois de um
 
 Troque `ID_DA_COLETA` pela pasta gerada no seu computador. O comando confere os hashes dos arquivos antes de usar os dados. Os brutos da entrega não estão no repositório; os Parquets finais e o relatório estão. Uma nova consulta pode trazer números diferentes porque as APIs mudam.
 
-### Histórico do piloto (não executar)
+### Por que organizei o projeto assim
 
-O piloto foi a primeira transformação de `production` no SQL Warehouse. Os scripts de comparação daquela época ficaram em `historico/duckdb/` apenas para leitura. Não fazem parte da execução nem da suíte de testes.
+**Comecei pela unidade de contagem.** Imagine um artigo com três autores: dois da universidade A e um da B. São três autores, duas afiliações institucionais distintas e **um** trabalho. Resolvi primeiro esse caso no [SQL de `production`](sql/production_databricks.sql). Guardo duas linhas, uma por par trabalho–instituição. No [resumo anual](sql/annual_databricks.sql), volto ao ID do trabalho antes de somar as citações. Foi essa diferença, e não o número de arquivos, que determinou a divisão das tabelas.
 
-Este piloto histórico não publica novos Parquets. O fluxo completo descrito acima reaproveita o SQL validado e não altera as cinco views da entrega original.
+**Guardo a entrada antes de transformá-la.** Se uma cidade não casar com o IBGE, posso consultar o nome que veio da fonte, corrigir a regra e reprocessar o mesmo JSON. Se eu baixar tudo de novo, não saberei se o resultado mudou por causa do SQL ou porque a API foi atualizada. O manifesto registra de qual coleta se trata; os hashes ajudam a confirmar que usei os arquivos certos.
 
-**Passo a passo da execução conferida**
+**Delta e Parquet têm papéis diferentes.** No Databricks, uso as tabelas Delta para responder perguntas em SQL sem procurar pastas. Para entregar o resultado fora do workspace, exporto Parquets separados por ano. Em vez de supor que a exportação é igual à tabela, comparo os dois no próprio warehouse. Publico em um schema novo porque uma tentativa que falhou no meio não deve tomar o lugar da última execução aprovada.
 
-| Etapa | O que foi feito | Como conferir |
-|---|---|---|
-| 1. Coleta em Python | Busquei 100 trabalhos por ano (2023 a 2025), as instituições e os municípios. | Na pasta local da coleta, `manifest.json` registra a cobertura de cada ano e os hashes dos três JSONs. |
-| 2. Recebimento no Databricks | Enviei os JSONs e o manifesto para um volume separado da entrega original. | No Catalog Explorer, abra `workspace` → `fast_track_piloto` → volume `brutos` → pasta `e33804f6cb6e`. |
-| 3. Transformação em SQL | Abri autores e instituições, mantive as afiliações brasileiras e cruzei cidade e UF com o IBGE. | A tabela Delta `workspace.fast_track_piloto.production_e33804f6cb6e` tem uma linha por trabalho e instituição. |
-| 4. Comparação com a referência | Usei os mesmos brutos nos dois motores e comparei as chaves e a geografia, não apenas o total de linhas. | O relatório local `data/pilotos/e33804f6cb6e/paridade.json` registrou 592 pares, 300 trabalhos, 209 instituições e zero linhas exclusivas de cada motor. |
-
-Para conferir a contagem da etapa 3 no SQL Editor:
-
-```sql
-SELECT COUNT(*) AS pares, COUNT(DISTINCT work_id) AS trabalhos,
-       COUNT(DISTINCT institution_id) AS instituicoes
-FROM workspace.fast_track_piloto.production_e33804f6cb6e;
-```
-
-Os 592 pares pertencem à nova coleta. Os 591 pares de `workspace.fast_track_dados.production` continuam sendo a referência da entrega original. A tabela do piloto não substitui essa view, e o relatório local não é versionado.
-
-**5. Calcular o resumo anual no piloto**
-
-1. Para repetir o teste histórico no SQL Editor, abra [sql/annual_databricks.sql](sql/annual_databricks.sql), troque `{{schema}}.production` por `workspace.fast_track_piloto.production_e33804f6cb6e` e `{{raw}}` por `/Volumes/workspace/fast_track_piloto/brutos/e33804f6cb6e`. No fluxo principal esses parâmetros são preenchidos automaticamente.
-2. O SQL conta cada trabalho uma vez antes de somar citações. Assim, se um artigo tiver duas instituições, suas citações não entram em dobro. Para acesso aberto, a média considera apenas trabalhos com a informação conhecida.
-3. Para cada ano solicitado no manifesto, a consulta exige uma única entrada de cobertura, confere a quantidade baixada com a de trabalhos distintos e lê o total do filtro no OpenAlex. O crescimento nacional usa esse total, não o tamanho da página coletada.
-4. Comparei as dez colunas retornadas com a tabela `annual` do DuckDB nos mesmos brutos. As três linhas coincidiram. Estes são os números **do piloto**, não os da entrega histórica:
-
-| Ano | Total do filtro OpenAlex | Trabalhos coletados | Em acesso aberto | Citações na coleta |
-|---|---:|---:|---:|---:|
-| 2023 | 300.048 | 100 | 92 | 11.045 |
-| 2024 | 312.329 | 100 | 93 | 10.966 |
-| 2025 | 300.671 | 100 | 93 | 6.547 |
+**O que ficou da primeira versão?** O [guia histórico](GUIA_PASSO_A_PASSO.md) e os [arquivos do piloto](historico/duckdb) mostram a abordagem inicial. Hoje não há dois pipelines para executar nem duas tecnologias para instalar: o Python coordena a coleta e o Databricks SQL transforma e confere os dados.
 
 ### Consultar as views no Databricks
 
