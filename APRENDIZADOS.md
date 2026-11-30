@@ -1,10 +1,10 @@
 # Tentativas, ajustes e o que ficou de aprendizado
 
-Este arquivo registra problemas que apareceram de verdade durante a implementação. As correções estão em commits separados para dar para acompanhar o caminho.
+Registrei aqui os problemas que encontrei na primeira implementação. Mantive os números daquela coleta para explicar por que mudei cada regra, sem misturá-los com os resultados da [entrega Databricks](README.md#consumir-a-entrega-publicada).
 
 ## 1. A API não aceitou a ordenação por ID
 
-A primeira versão tentou usar `sort=id:asc`. Na consulta real, o OpenAlex respondeu com HTTP 400.
+Na primeira consulta, tentei ordenar os trabalhos por ID com `sort=id:asc`. O OpenAlex respondeu com HTTP 400.
 
 Troquei para `publication_date:asc`, que foi aceita. Também registrei essa escolha no manifesto. Isso tem um efeito na análise: a coleta limitada pega primeiro os trabalhos do começo do ano. Ela não pode ser tratada como amostra aleatória.
 

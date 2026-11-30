@@ -2,7 +2,7 @@
 
 Este guia acompanha a entrega Databricks `267adc0cb454`: o Python coleta, o Databricks SQL transforma e as cinco tabelas Delta são exportadas para Parquet. Para executar ou consultar o resultado, veja o [README principal](../../README.md). O [guia da primeira implementação](../../GUIA_PASSO_A_PASSO.md) é histórico.
 
-As consultas e a documentação oficial foram conferidas em **22/11/2026**. As APIs podem mudar depois dessa data. Os exemplos JSON abaixo mostram só os campos de interesse, não toda a resposta de cada serviço.
+Conferi as consultas e a documentação oficial em **22/11/2026**. Como as APIs podem mudar, mostro nos exemplos JSON apenas os campos que usei, não toda a resposta de cada serviço.
 
 ## 1. O papel de cada fonte
 
@@ -183,7 +183,7 @@ Na coleta usada pela entrega Databricks, sete trabalhos passaram por essa consul
 
 ## 6. Buscar instituições: `GET /institutions`
 
-A afiliação dentro do trabalho tem ID e nome, mas não traz o objeto `geo` completo de que precisamos. Por isso existe uma segunda consulta ao OpenAlex.
+A afiliação dentro do trabalho me dá o ID e o nome da instituição, mas não a cidade e a UF de que preciso para cruzar com o IBGE. Por isso faço uma segunda consulta ao OpenAlex, desta vez pelo ID da instituição.
 
 O programa junta os IDs brasileiros em um conjunto, remove repetidos, ordena e faz lotes de até cinquenta. O filtro une os IDs com `|`, que significa **ou** nesse caso.
 
@@ -218,7 +218,7 @@ Trecho reduzido de uma instituição que apareceu na coleta:
 | `country_code` | Texto | Confirma o país da instituição |
 | `geo` | Objeto ou nulo | Localização cadastrada |
 | `geo.city` | Texto ou nulo | Nome da cidade para o JOIN |
-| `geo.region` | Texto ou nulo | Nome da UF/região administrativa; no Brasil, usamos para encontrar a UF |
+| `geo.region` | Texto ou nulo | Uso a região administrativa junto com a cidade para identificar a UF no cruzamento |
 
 O objeto `geo` pode ter latitude, longitude e identificador GeoNames, mas o projeto não usa esses campos para adivinhar município. O código do GeoNames não é o código do IBGE. A localização cadastrada também não comprova o campus de cada autor.
 

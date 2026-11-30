@@ -1,6 +1,6 @@
 # O que eu encontrei nos dados
 
-Eu fiz a coleta em **22/11/2026, às 09h20, horário de Brasília**. Mantive os arquivos da entrega na execução `20261122T122318Z-9ff025`, indicada em `output/latest.json`.
+Fiz esta primeira coleta em **22/11/2026, às 09h20, horário de Brasília**. Mantive os arquivos da execução `20261122T122318Z-9ff025`, indicada em `output/latest.json`, para preservar os números que observei naquele dia. Não somei esses resultados aos da [entrega Databricks](README.md#consumir-a-entrega-publicada): são coletas diferentes.
 
 ## Como eu acompanhei a contagem nacional
 

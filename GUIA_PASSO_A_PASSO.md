@@ -2,9 +2,9 @@
 
 Este roteiro registra a primeira implementação, em DuckDB, apenas como histórico. Os comandos abaixo descrevem aquela versão, não a entrega atual. Para executar ou conferir a entrega, siga o [passo a passo no Databricks SQL](README.md#como-rodar).
 
-Os números de linha abaixo se referem à versão entregue. Separei linhas que fazem parte da mesma operação na mesma explicação. Linhas em branco apenas separam os blocos; comentários e docstrings explicam a intenção. Se o código mudar, confira também essas referências.
+Mantive a numeração de linhas da primeira versão para registrar como implementei cada etapa. Os números não são referências às linhas da `master` atual.
 
-## 1. Qual problema estamos tentando responder?
+## 1. Qual pergunta eu quis responder?
 
 A pergunta inicial foi: como a produção científica ligada a instituições brasileiras muda por ano e se distribui entre instituições, localidades e temas?
 
@@ -15,7 +15,7 @@ Para não prometer mais do que os dados permitem, dividi a resposta:
 
 O resultado esperado é uma base que dê para consultar, com origem, regras de contagem e problemas conhecidos registrados. Não é uma avaliação da qualidade das universidades nem de políticas de financiamento.
 
-## 2. Como saímos do PDF para a implementação
+## 2. Como passei do PDF para a implementação
 
 | Pedido do desafio | Decisão tomada | Por que fiz assim |
 |---|---|---|
@@ -139,7 +139,7 @@ Os type hints, como `int` e `float`, mostram o tipo esperado para quem lê o có
 | Linhas | Leitura do trecho |
 |---|---|
 | 1-10 | A docstring resume a função. Os imports trazem relógio, datas, leitura de cabeçalho HTTP, anotação de retorno e requests |
-| 11-14 | `ApiError` é o erro do nosso cliente. As mensagens não copiam a URL autenticada nem o conteúdo recebido |
+| 11-14 | Criei `ApiError` para comunicar a falha sem expor a URL autenticada nem o conteúdo recebido |
 | 15-18 | A classe recebe intervalo e quantidade de tentativas; o padrão permite quatro chamadas por operação |
 | 19 | A sessão reaproveita conexões, em vez de abrir uma sessão nova para cada chamada |
 | 20 | O `User-Agent` identifica o projeto para o serviço |

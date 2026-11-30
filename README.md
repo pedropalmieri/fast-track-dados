@@ -4,13 +4,13 @@ Desafio FT03 - Projeto 1, como prática após a **Trilha Engenharia de Dados POD
 
 A ideia é olhar para os trabalhos ligados a instituições brasileiras: como a contagem muda por ano e onde aparecem as instituições, cidades e temas de pesquisa. Para isso, juntei dados do OpenAlex com os municípios do IBGE.
 
-O fluxo principal usa Python para extrair e Databricks SQL para transformar e publicar. A primeira implementação com DuckDB continua disponível para referência. Os resultados de `RESULTADOS.md` são da entrega histórica, não de uma nova coleta.
+Separei a coleta da transformação: uso Python para chamar as APIs e lidar com a paginação, e Databricks SQL para abrir as listas de afiliações, cruzar as fontes e publicar as tabelas. Mantive a primeira implementação com DuckDB para mostrar de onde parti. Os números de `RESULTADOS.md` pertencem àquela coleta histórica.
 
 **Autor: Pedro Palmieri.** Para explorar os resultados, comece por [Consumir a entrega publicada](#consumir-a-entrega-publicada). Para gerar outra entrega, siga [Como rodar](#como-rodar). Para verificar os resultados, consulte [Testes](#testes). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
 
 O [README das APIs](docs/apis/README.md) traz as chamadas, os JSONs esperados, o cruzamento entre as fontes e a diferença entre o que o desafio pediu e a escolha de salvar indicadores em Parquet.
 
-A [apresentação do desafio](APRESENTACAO_DESAFIO.md) conta em primeira pessoa como o projeto foi resolvido: a ideia inicial, a coleta, os arquivos criados, os tratamentos, os problemas e os resultados.
+Na [apresentação do desafio](APRESENTACAO_DESAFIO.md), explico como escolhi o recorte, quais problemas encontrei nas afiliações e o que consegui concluir.
 
 ## Por que essas APIs?
 
@@ -46,7 +46,7 @@ Os números da versão atual estão em [Exemplos no SQL Editor](#exemplos-no-sql
 
 ## Consumir a entrega publicada
 
-**Comece pelo [notebook da entrega no Databricks](https://dbc-2fdc9022-48a2.cloud.databricks.com/editor/notebooks/3005477027307132?o=7474652586679119).** No menu **Workspace**, ele fica na pasta pessoal de Pedro, em `fast-track-dados/entrega-267adc0cb454/01 - Conferir a entrega`. Selecione o SQL Warehouse e use **Run all**. As sete consultas são de leitura; não alteram o catálogo. A primeira mostra a série anual, a segunda confere os vínculos e a última lê o Parquet diretamente. O [arquivo SQL](sql/conferir_entrega.sql) permite ver as mesmas células no Git. Se o notebook não abrir, peça permissão de leitura no notebook e nos dados; não é necessário compartilhar credenciais.
+Publiquei o [notebook da entrega no Databricks](https://dbc-2fdc9022-48a2.cloud.databricks.com/editor/notebooks/3005477027307132?o=7474652586679119) na minha pasta do **Workspace**, em `fast-track-dados/entrega-267adc0cb454/01 - Conferir a entrega`. Deixei as sete consultas somente para leitura: assim consigo apresentar os números sem refazer a coleta nem alterar o catálogo. Para acompanhar, selecione o SQL Warehouse e use **Run all**. A primeira consulta mostra a série anual, a segunda confere os vínculos e a última lê o Parquet diretamente. O [arquivo SQL](sql/conferir_entrega.sql) contém as mesmas células. Para abrir o notebook e consultar os dados, é preciso ter permissão de leitura nos dois; não é necessário compartilhar credenciais.
 
 Na mesma pasta do workspace fica `README.md`. No volume da entrega, em `arquivos/projeto/`, o arquivo `fast-track-dados-<commit>.zip` contém a versão do repositório usada para a apresentação, incluindo código, SQL, testes, documentação e resultados versionados. Não é preciso baixar esse ZIP para executar o notebook. Ele serve para consultar o código ou reproduzir o projeto fora do workspace. A coleta das APIs continua sendo iniciada pelo terminal, como descrito em [Como rodar](#como-rodar); não há job agendado.
 
