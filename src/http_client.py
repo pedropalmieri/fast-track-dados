@@ -40,6 +40,7 @@ class HttpClient:
                 raise ApiError("Falha de comunicação com a API.") from None
             if attempt + 1 == self.attempts:
                 raise ApiError("Limite de tentativas atingido; coleta interrompida.") from None
+            # Aumento a espera entre tentativas e respeito Retry-After quando a API pede mais tempo.
             delay = float(2 ** attempt)
             if response is not None:
                 retry_after = response.headers.get("Retry-After", "")

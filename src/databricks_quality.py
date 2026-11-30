@@ -30,6 +30,7 @@ def audit(db: Warehouse, schema: str, manifest: dict) -> dict:
                        f"count_if(year NOT BETWEEN {bounds[0]} AND {bounds[1]} OR year IS NULL), "
                        f"{nulls} FROM {table}")[0]
         count, distinct, invalid, *missing = map(int, stats)
+        # Meço nulos em todas as colunas, mas exijo preenchimento das chaves para identificar cada linha.
         ratios = {c: n / count if count else None for c, n in zip(columns, missing, strict=True)}
         tables[name] = {"rows": count, "null_ratio": ratios}
         checks[name + "_keys"] = count > 0 and distinct == count and all(ratios[k] == 0 for k in keys)

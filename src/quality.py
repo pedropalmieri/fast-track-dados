@@ -72,7 +72,7 @@ def audit(connection: duckdb.DuckDBPyConnection, manifest: dict) -> dict:
         "SELECT count(*) FROM annual WHERE collection_coverage NOT BETWEEN 0 AND 1"))
     check("oa_share_in_range", scalar(
         "SELECT count(*) FROM annual WHERE oa_share NOT BETWEEN 0 AND 1"))
-    # Ausências opcionais são medidas, mas não viram zero para melhorar o relatório.
+    # Meço as ausências sem trocar nulo por zero: desconhecer as citações não significa não ter nenhuma.
     check("missing_citations", scalar("SELECT count(*) FROM works WHERE citations IS NULL"), "warning")
     check("missing_open_access", scalar("SELECT count(*) FROM works WHERE is_oa IS NULL"), "warning")
     check("unmatched_geography", scalar(

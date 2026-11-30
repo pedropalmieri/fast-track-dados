@@ -46,8 +46,7 @@ def collect(config: Config, directory: Path) -> dict:
                          "complete": fetched >= total})
     if not works:
         raise ValueError("Nenhum trabalho retornado; não será gerada uma entrega vazia.")
-    # Listagens cortam autores após 100 posições; a afiliação brasileira pode vir depois.
-    # Consulto o trabalho individual para não perder essas instituições no JOIN.
+    # Consulto o detalhe quando a lista chega a 100 autores: a afiliação brasileira pode vir depois.
     expanded = 0
     for work in works:
         if len(work.get("authorships", [])) >= 100:
@@ -55,6 +54,7 @@ def collect(config: Config, directory: Path) -> dict:
             detail = client.get(f"{OPENALEX}/works/{work_id}", auth)
             work["authorships"] = detail["authorships"]
             expanded += 1
+    # Busco cada instituição uma única vez, mesmo que apareça em vários autores ou trabalhos.
     ids = sorted({i["id"].rsplit("/", 1)[-1] for w in works
                   for a in w.get("authorships", []) for i in a.get("institutions", [])
                   if i.get("country_code") == "BR" and i.get("id")})

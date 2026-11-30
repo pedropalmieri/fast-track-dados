@@ -29,7 +29,7 @@ class PipelineTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.raw = Path(self.temp.name) / "raw"
-        # I1 e I4 ficam na mesma cidade; I2 fica em uma cidade homônima de outra UF.
+        # Incluí cidades homônimas em UFs diferentes para verificar que o nome sozinho não basta.
         institutions = [{**institution(i), "geo": {"city": city, "region": state}}
                         for i, city, state in [("I1", "Sao Teste", "SP"), ("I2", "São Teste", "RJ"),
                                                ("I3", "Sem cadastro", "SP"), ("I4", "São Teste", "SP")]]

@@ -8,6 +8,7 @@ from src.consultar_views import consultar
 class ConsultaTests(unittest.TestCase):
     @patch("src.consultar_views._cli")
     def test_annual_com_filtro(self, cli):
+        # Simulo a escolha do warehouse e a resposta SQL para conferir o filtro sem conectar à conta.
         cli.side_effect = [[{"id": "wh"}], {
             "status": {"state": "SUCCEEDED"},
             "manifest": {"schema": {"columns": [{"name": "year"}]}},

@@ -1,4 +1,4 @@
--- {{raw}} aponta para o volume isolado desta execucao.
+-- Leio do volume de origem confirmado pelo manifesto, inclusive quando reutilizo uma coleta.
 WITH works AS (
   SELECT id AS work_id, nullif(trim(display_name), '') AS title,
          try_cast(publication_year AS INT) AS year, try_cast(publication_date AS DATE) AS publication_date,
@@ -9,6 +9,7 @@ WITH works AS (
     schema => 'id STRING, display_name STRING, publication_year STRING, publication_date STRING, cited_by_count STRING, open_access STRUCT<is_oa:BOOLEAN>, primary_topic STRUCT<id:STRING,display_name:STRING>, authorships ARRAY<STRUCT<institutions:ARRAY<STRUCT<id:STRING,display_name:STRING,country_code:STRING>>>>')
   QUALIFY row_number() OVER (PARTITION BY id ORDER BY publication_date, display_name) = 1
 ), affiliations AS (
+  -- Agrupo pelos IDs: duas grafias da mesma universidade nao devem gerar dois vinculos.
   SELECT w.work_id, i.id AS institution_id, min(i.display_name) AS institution_name
   FROM works w, LATERAL explode(w.authorships) a(author),
        LATERAL explode(a.author.institutions) inst(i)
@@ -38,6 +39,7 @@ SELECT w.* EXCEPT (authorships), a.institution_id, a.institution_name,
             ELSE 'sem_correspondencia' END AS geo_status
 FROM works w JOIN affiliations a USING (work_id)
 LEFT JOIN institutions i ON i.id = a.institution_id
+-- Comparo cidade e UF juntas para nao atribuir um trabalho a um municipio homonimo.
 LEFT JOIN municipalities m
   ON trim(i.city_source) COLLATE UNICODE_CI_AI = trim(m.municipality) COLLATE UNICODE_CI_AI
  AND (CASE WHEN lower(trim(i.state_source)) = 'federal district' THEN 'Distrito Federal'

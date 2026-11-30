@@ -1,4 +1,4 @@
-"""Comparacao opcional: os Parquets da nova entrega equivalem a referencia local?"""
+"""Na migracao, comparei os dois tratamentos com os mesmos brutos. Hoje confiro no warehouse."""
 
 import argparse
 from pathlib import Path

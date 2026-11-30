@@ -54,7 +54,7 @@ class EntregaTests(unittest.TestCase):
 
             def copiar(*args):
                 if args[:2] == ("cp", "-r"):
-                    # O warehouse contou dois registros. O arquivo baixado só contém um.
+                    # Simulo um download parcial: o warehouse contou duas linhas, mas só uma chegou.
                     pq.write_table(pa.table({"work_id": ["W1"]}), Path(args[-1]) / "parte.parquet",
                                    compression="snappy")
 

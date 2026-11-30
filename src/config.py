@@ -14,6 +14,7 @@ class Config:
     interval: float = 1.0
 
     def validate(self) -> None:
+        # Comparo anos completos para não tratar um ano ainda em andamento como queda de produção.
         if not 1900 <= self.start_year <= self.end_year < date.today().year:
             raise ValueError("Informe anos completos, entre 1900 e o ano anterior.")
         if self.max_pages < 1 or not 1 <= self.per_page <= 100 or self.interval < 0:

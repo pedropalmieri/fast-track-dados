@@ -1,6 +1,6 @@
--- Substitua os marcadores pelo schema e pela pasta de brutos da mesma execucao.
+-- Uso o manifesto da mesma coleta para nao comparar o recorte com um total de outra data.
 WITH works AS (
-  -- Um artigo com duas instituicoes ocupa duas linhas em production, mas suas citacoes contam uma vez.
+  -- Separo os trabalhos antes de somar citacoes: duas instituicoes nao significam dois artigos.
   SELECT DISTINCT year, work_id, citations, is_oa
   FROM {{schema}}.production
 ), totals AS (

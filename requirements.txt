@@ -1,3 +1,4 @@
+# Fixo também as dependências indiretas para repetir o ambiente usado na coleta e na leitura dos Parquets.
 certifi==2026.11.20
 charset-normalizer==3.5.2
 idna==3.20

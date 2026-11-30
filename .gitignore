@@ -5,4 +5,5 @@ __pycache__/
 .env.*
 data/
 .DS_Store
+# Ignoro os marcadores do Spark, mas mantenho os Parquets da entrega.
 output/databricks/runs/*/*/year=*/_*

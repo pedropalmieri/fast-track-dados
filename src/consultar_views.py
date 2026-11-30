@@ -47,6 +47,7 @@ def consultar(view: str, *, ano: int | None = None, limite: int = 20,
             raise ValueError("Defina DATABRICKS_WAREHOUSE_ID para selecionar o warehouse.")
         warehouse_id = warehouses[0]["id"]
 
+    # Passo o ano como parâmetro; para o nome da view, aceito apenas as opções de ORDENACAO.
     filtro = " WHERE year = :ano" if ano is not None else ""
     payload = {
         "warehouse_id": warehouse_id,

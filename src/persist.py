@@ -16,7 +16,7 @@ def export(connection: duckdb.DuckDBPyConnection, directory: Path, report: dict)
         raise ValueError("Qualidade reprovada. Consulte quality_report.json; Parquet não foi publicado.")
     try:
         for table in TABLES:
-            # O nome da tabela vem da lista fixa acima, não da entrada do usuário.
+            # Uso a lista fixa para exportar somente as cinco tabelas previstas na primeira entrega.
             destination = str((directory / table).resolve()).replace("'", "''")
             connection.execute(
                 f"COPY {table} TO '{destination}' "

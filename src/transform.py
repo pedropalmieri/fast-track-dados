@@ -21,7 +21,7 @@ def transform(raw: Path) -> duckdb.DuckDBPyConnection:
         for name, columns in schemas.items():
             relation = connection.read_json(str(raw / f"{name}.json"), columns=columns, format="array")
             relation.create(f"raw_{name}")
-        # O total do filtro vem do manifesto, não do tamanho da página baixada.
+        # Busco o total no manifesto para não confundir o tamanho da página com a produção do ano.
         connection.execute("CREATE TABLE raw_coverage (year INTEGER, available BIGINT, fetched BIGINT, complete BOOLEAN)")
         manifest_path = raw / "manifest.json"
         if manifest_path.exists():

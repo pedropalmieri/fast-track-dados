@@ -1,4 +1,4 @@
-"""Primeiro marco da migracao: production no SQL Warehouse, com paridade local."""
+"""No piloto, migrei production primeiro para conferir os vinculos antes de migrar os indicadores."""
 
 import argparse
 from collections import Counter

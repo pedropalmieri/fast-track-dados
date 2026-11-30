@@ -40,6 +40,7 @@ class Warehouse:
             raise RuntimeError("Resultado SQL truncado.")
         chunk = result.get("result", {})
         rows = list(chunk.get("data_array", []))
+        # Busco todos os blocos: o primeiro pode nao conter todas as linhas usadas na conferencia.
         while chunk.get("next_chunk_internal_link"):
             chunk = _cli(self.profile, "api", "get", chunk["next_chunk_internal_link"])
             rows.extend(chunk.get("data_array", []))

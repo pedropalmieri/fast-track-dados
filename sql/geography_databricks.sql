@@ -6,7 +6,7 @@ WITH locations AS (
   UNION ALL
   SELECT year, work_id, 'regiao', region, region FROM {{schema}}.production
 ), counts AS (
-  -- Duas instituicoes na mesma cidade contam como um trabalho ali; em cidades diferentes, conta em ambas.
+  -- Conto cada trabalho uma vez por local, mesmo que duas de suas instituicoes fiquem na mesma cidade.
   SELECT year, level, location_id, min(location_name) AS location_name,
          count(DISTINCT work_id) AS works_count FROM locations
   WHERE location_id IS NOT NULL GROUP BY year, level, location_id

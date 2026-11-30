@@ -1,3 +1,4 @@
+-- Retiro os vinculos repetidos antes de calcular a participacao aberta por tema.
 WITH works AS (
   SELECT DISTINCT year, work_id, topic_id, topic, is_oa FROM {{schema}}.production
 )

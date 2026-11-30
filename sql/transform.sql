@@ -1,4 +1,4 @@
--- Normalização conservadora: acentos e caixa não devem impedir um JOIN.
+-- No primeiro tratamento, normalizei acentos e caixa para comparar nomes sem adivinhar grafias.
 CREATE MACRO normalizar(texto) AS lower(strip_accents(trim(texto)));
 
 CREATE TABLE works AS

@@ -20,7 +20,7 @@ def conferir(db: Warehouse, schema: str) -> dict:
         origem = f"SELECT {campos} FROM {delta}"
         copia = (f"SELECT {campos} FROM read_files('{volume}/{tabela}', "
                  "format => 'parquet', partitionColumns => 'year')")
-        # EXCEPT ALL também detecta uma linha repetida apenas em um dos lados.
+        # Uso EXCEPT ALL nos dois sentidos para detectar tanto linhas ausentes quanto cópias a mais.
         faltam, sobram = db.sql(f"SELECT (SELECT count(*) FROM ({origem} EXCEPT ALL {copia})), "
                                 f"(SELECT count(*) FROM ({copia} EXCEPT ALL {origem}))")[0]
         resultado[tabela] = {"faltam_no_parquet": int(faltam), "sobram_no_parquet": int(sobram)}
