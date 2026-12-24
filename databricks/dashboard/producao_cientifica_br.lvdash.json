@@ -1,0 +1,326 @@
+{
+  "datasets": [
+    {
+      "name": "ds_annual",
+      "displayName": "Série Anual (Nacional vs. Recorte)",
+      "query": "SELECT year, source_available_works, collected_works, round(collection_coverage * 100, 4) AS coverage_pct, round(national_growth_rate * 100, 2) AS national_growth_pct, round(oa_share * 100, 1) AS oa_pct, total_citations, avg_citations_per_work, round(multi_institution_share * 100, 1) AS multi_inst_pct FROM workspace.ft_gold.gold_annual_production ORDER BY year"
+    },
+    {
+      "name": "ds_institutions",
+      "displayName": "Top Instituições por Ano",
+      "query": "SELECT year, rank_in_year, institution_name, state_code, region_name, works_count, cumulative_works, total_citations, round(oa_share * 100, 1) AS oa_pct FROM workspace.ft_gold.gold_institution_ranking WHERE rank_in_year <= 15 ORDER BY year, rank_in_year, institution_name"
+    },
+    {
+      "name": "ds_regions",
+      "displayName": "Distribuição por Região",
+      "query": "SELECT year, location_name AS regiao, works_count, institutions_count, round(share_of_collected_works * 100, 1) AS participacao_pct, round(oa_share * 100, 1) AS oa_pct FROM workspace.ft_gold.gold_geographic_distribution WHERE geo_level = 'regiao' ORDER BY year, works_count DESC"
+    },
+    {
+      "name": "ds_states",
+      "displayName": "Distribuição por Estado (UF)",
+      "query": "SELECT year, location_id AS uf, location_name AS estado, region_name AS regiao, works_count, institutions_count, round(share_of_collected_works * 100, 1) AS participacao_pct FROM workspace.ft_gold.gold_geographic_distribution WHERE geo_level = 'estado' ORDER BY year, works_count DESC"
+    },
+    {
+      "name": "ds_topics",
+      "displayName": "Top Temas de Pesquisa",
+      "query": "SELECT year, rank_in_year, topic_name, topic_domain, works_count, total_citations, round(oa_share * 100, 1) AS oa_pct FROM workspace.ft_gold.gold_topic_trends WHERE rank_in_year <= 10 ORDER BY year, rank_in_year, topic_name"
+    },
+    {
+      "name": "ds_collab",
+      "displayName": "Perfil de Colaboração Científica",
+      "query": "SELECT year, collaboration_type, works_count, round(share_of_collected_works * 100, 1) AS participacao_pct, avg_institutions_per_work, round(oa_share * 100, 1) AS oa_pct, avg_citations_per_work FROM workspace.ft_gold.gold_collaboration_network ORDER BY year, works_count DESC"
+    }
+  ],
+  "pages": [
+    {
+      "name": "visao_geral",
+      "displayName": "Produção Científica Brasileira (Gold)",
+      "layout": [
+        {
+          "widget": {
+            "name": "header_title",
+            "textbox_spec": "# Produção Científica Brasileira — Camada Gold (OpenAlex + IBGE)\nPainel analítico conectado às tabelas Delta gerenciadas em `workspace.ft_gold`. O total nacional vem de `meta.count` do OpenAlex; rankings, geografia, temas e colaboração refletem o recorte coletado."
+          },
+          "position": { "x": 0, "y": 0, "width": 6, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "filter_year",
+            "queries": [
+              {
+                "name": "q_filter_year_annual",
+                "query": {
+                  "datasetName": "ds_annual",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_filter_year_inst",
+                "query": {
+                  "datasetName": "ds_institutions",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_filter_year_regions",
+                "query": {
+                  "datasetName": "ds_regions",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_filter_year_states",
+                "query": {
+                  "datasetName": "ds_states",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_filter_year_topics",
+                "query": {
+                  "datasetName": "ds_topics",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
+                "name": "q_filter_year_collab",
+                "query": {
+                  "datasetName": "ds_collab",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "filter-multi-select",
+              "encodings": {
+                "fields": [
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_annual" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_inst" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_regions" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_states" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_topics" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_collab" }
+                ]
+              },
+              "frame": { "showTitle": true, "title": "Filtrar por Ano" }
+            }
+          },
+          "position": { "x": 0, "y": 2, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_nacional",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_annual",
+                  "fields": [
+                    { "name": "sum(source_available_works)", "expression": "SUM(`source_available_works`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "sum(source_available_works)", "displayName": "Trabalhos Indexados (BR)" }
+              },
+              "frame": { "showTitle": true, "title": "Total Nacional Indexado (OpenAlex)" }
+            }
+          },
+          "position": { "x": 2, "y": 2, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_coletados",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_annual",
+                  "fields": [
+                    { "name": "sum(collected_works)", "expression": "SUM(`collected_works`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "sum(collected_works)", "displayName": "Trabalhos Coletados" }
+              },
+              "frame": { "showTitle": true, "title": "Recorte Coletado (Silver/Gold)" }
+            }
+          },
+          "position": { "x": 4, "y": 2, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "chart_annual_nacional",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_annual",
+                  "fields": [
+                    { "name": "year", "expression": "`year`" },
+                    { "name": "source_available_works", "expression": "`source_available_works`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "year", "scale": { "type": "categorical" }, "displayName": "Ano" },
+                "y": { "fieldName": "source_available_works", "scale": { "type": "quantitative" }, "displayName": "Trabalhos Indexados" }
+              },
+              "frame": { "showTitle": true, "title": "P1: Evolução do Total Nacional Indexado por Ano" }
+            }
+          },
+          "position": { "x": 0, "y": 4, "width": 3, "height": 5 }
+        },
+        {
+          "widget": {
+            "name": "chart_regioes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_regions",
+                  "fields": [
+                    { "name": "regiao", "expression": "`regiao`" },
+                    { "name": "sum(works_count)", "expression": "SUM(`works_count`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "regiao", "scale": { "type": "categorical" }, "displayName": "Macrorregião" },
+                "y": { "fieldName": "sum(works_count)", "scale": { "type": "quantitative" }, "displayName": "Trabalhos no Recorte" }
+              },
+              "frame": { "showTitle": true, "title": "P3: Produção Coletada por Macrorregião (IBGE)" }
+            }
+          },
+          "position": { "x": 3, "y": 4, "width": 3, "height": 5 }
+        },
+        {
+          "widget": {
+            "name": "chart_instituicoes",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_institutions",
+                  "fields": [
+                    { "name": "institution_name", "expression": "`institution_name`" },
+                    { "name": "sum(works_count)", "expression": "SUM(`works_count`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "sum(works_count)", "scale": { "type": "quantitative" }, "displayName": "Trabalhos" },
+                "y": { "fieldName": "institution_name", "scale": { "type": "categorical" }, "displayName": "Instituição" }
+              },
+              "frame": { "showTitle": true, "title": "P2: Principais Instituições Brasileiras no Recorte" }
+            }
+          },
+          "position": { "x": 0, "y": 9, "width": 3, "height": 6 }
+        },
+        {
+          "widget": {
+            "name": "chart_collab",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_collab",
+                  "fields": [
+                    { "name": "year", "expression": "`year`" },
+                    { "name": "collaboration_type", "expression": "`collaboration_type`" },
+                    { "name": "works_count", "expression": "`works_count`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "year", "scale": { "type": "categorical" }, "displayName": "Ano" },
+                "y": { "fieldName": "works_count", "scale": { "type": "quantitative" }, "displayName": "Trabalhos" },
+                "color": { "fieldName": "collaboration_type", "scale": { "type": "categorical" }, "displayName": "Tipo de Colaboração" }
+              },
+              "frame": { "showTitle": true, "title": "P5: Perfil de Colaboração Científica por Ano" }
+            }
+          },
+          "position": { "x": 3, "y": 9, "width": 3, "height": 6 }
+        },
+        {
+          "widget": {
+            "name": "table_topics",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_topics",
+                  "fields": [
+                    { "name": "year", "expression": "`year`" },
+                    { "name": "rank_in_year", "expression": "`rank_in_year`" },
+                    { "name": "topic_name", "expression": "`topic_name`" },
+                    { "name": "topic_domain", "expression": "`topic_domain`" },
+                    { "name": "works_count", "expression": "`works_count`" },
+                    { "name": "oa_pct", "expression": "`oa_pct`" },
+                    { "name": "total_citations", "expression": "`total_citations`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 1,
+              "widgetType": "table",
+              "encodings": {
+                "columns": [
+                  { "fieldName": "year", "displayName": "Ano" },
+                  { "fieldName": "rank_in_year", "displayName": "Rank" },
+                  { "fieldName": "topic_name", "displayName": "Tema Principal" },
+                  { "fieldName": "topic_domain", "displayName": "Domínio" },
+                  { "fieldName": "works_count", "displayName": "Trabalhos" },
+                  { "fieldName": "oa_pct", "displayName": "% Acesso Aberto" },
+                  { "fieldName": "total_citations", "displayName": "Citações" }
+                ]
+              },
+              "frame": { "showTitle": true, "title": "P4: Principais Temas de Pesquisa e Acesso Aberto" }
+            }
+          },
+          "position": { "x": 0, "y": 15, "width": 6, "height": 6 }
+        }
+      ]
+    }
+  ]
+}

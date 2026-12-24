@@ -1,0 +1,225 @@
+{
+  "checks": {
+    "landing_works_has_files": true,
+    "landing_institutions_has_files": true,
+    "landing_municipalities_has_files": true,
+    "landing_coverage_manifest_has_files": true,
+    "bronze_audit_cols_populated": true,
+    "bronze_nested_preserved": true,
+    "bronze_multi_run_history": true,
+    "silver_works_unique": true,
+    "silver_affiliations_unique": true,
+    "silver_all_works_have_br_aff": true,
+    "silver_multiple_merges_recorded": true,
+    "gold_zero_orphan_keys": true,
+    "gold_fractional_weight_matches_works": true,
+    "dashboard_dataset_ds_annual_non_empty": true,
+    "dashboard_dataset_ds_institutions_non_empty": true,
+    "dashboard_dataset_ds_regions_non_empty": true,
+    "dashboard_dataset_ds_states_non_empty": true,
+    "dashboard_dataset_ds_topics_non_empty": true,
+    "dashboard_dataset_ds_collab_non_empty": true
+  },
+  "details": {
+    "landing_files": {
+      "works": [
+        "works_346587bc5cd9.json",
+        "works_d48d3d8ac374.json"
+      ],
+      "institutions": [
+        "institutions_346587bc5cd9.json",
+        "institutions_d48d3d8ac374.json"
+      ],
+      "municipalities": [
+        "municipalities_346587bc5cd9.json",
+        "municipalities_d48d3d8ac374.json"
+      ],
+      "coverage_manifest": [
+        "coverage_manifest_346587bc5cd9.json",
+        "coverage_manifest_d48d3d8ac374.json"
+      ]
+    },
+    "bronze_works_audit": {
+      "total_rows": "600",
+      "distinct_runs": "2",
+      "missing_audit_cols": "0",
+      "rows_with_nested_authorships": "600"
+    },
+    "silver_integrity": {
+      "works_rows": "300",
+      "works_distinct": "300",
+      "aff_rows": "562",
+      "aff_distinct": "562",
+      "works_without_br_aff": "0",
+      "unmatched_geo": "0"
+    },
+    "silver_merge_metrics": [
+      {
+        "version": "1",
+        "operation": "MERGE",
+        "operationMetrics": "{\"numTargetRowsCopied\":\"0\",\"numTargetRowsDeleted\":\"0\",\"numTargetFilesAdded\":\"1\",\"numTargetBytesAdded\":\"27175\",\"numTargetBytesRemoved\":\"0\",\"numTargetDeletionVectorsAdded\":\"0\",\"numTargetRowsMatchedUpdated\":\"0\",\"executionTimeMs\":\"2338\",\"materializeSourceTimeMs\":\"680\",\"numTargetRowsInserted\":\"300\",\"numTargetRowsMatchedDeleted\":\"0\",\"numTargetDeletionVectorsUpdated\":\"0\",\"scanTimeMs\":\"863\",\"numTargetRowsUpdated\":\"0\",\"numOutputRows\":\"300\",\"numTargetDeletionVectorsRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceUpdated\":\"0\",\"numTargetChangeFilesAdded\":\"0\",\"numSourceRows\":\"300\",\"numTargetFilesRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceDeleted\":\"0\",\"rewriteTimeMs\":\"713\"}"
+      },
+      {
+        "version": "4",
+        "operation": "MERGE",
+        "operationMetrics": "{\"numTargetRowsCopied\":\"0\",\"numTargetRowsDeleted\":\"0\",\"numTargetFilesAdded\":\"1\",\"numTargetBytesAdded\":\"27930\",\"numTargetBytesRemoved\":\"27175\",\"numTargetDeletionVectorsAdded\":\"0\",\"numTargetRowsMatchedUpdated\":\"300\",\"executionTimeMs\":\"1866\",\"materializeSourceTimeMs\":\"267\",\"numTargetRowsInserted\":\"0\",\"numTargetRowsMatchedDeleted\":\"0\",\"numTargetDeletionVectorsUpdated\":\"0\",\"scanTimeMs\":\"582\",\"numTargetRowsUpdated\":\"300\",\"numOutputRows\":\"300\",\"numTargetDeletionVectorsRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceUpdated\":\"0\",\"numTargetChangeFilesAdded\":\"0\",\"numSourceRows\":\"300\",\"numTargetFilesRemoved\":\"1\",\"numTargetRowsNotMatchedBySourceDeleted\":\"0\",\"rewriteTimeMs\":\"972\"}"
+      }
+    ],
+    "gold_star_schema_integrity": {
+      "fact_rows": "562",
+      "distinct_works_in_fact": "300",
+      "sum_fractional_weight": "300.00",
+      "orphan_tempo": "0",
+      "orphan_instituicao": "0",
+      "orphan_tema": "0",
+      "orphan_geografia": "0"
+    },
+    "dashboard_datasets": {
+      "ds_annual": {
+        "rows": 3,
+        "sample": [
+          {
+            "year": "2023",
+            "source_available_works": "306182",
+            "collected_works": "100",
+            "coverage_pct": "0.0327",
+            "national_growth_pct": null,
+            "oa_pct": "93.0",
+            "total_citations": "11995",
+            "avg_citations_per_work": "119.95",
+            "multi_inst_pct": "44.0"
+          },
+          {
+            "year": "2024",
+            "source_available_works": "319802",
+            "collected_works": "100",
+            "coverage_pct": "0.0313",
+            "national_growth_pct": "4.45",
+            "oa_pct": "95.0",
+            "total_citations": "13499",
+            "avg_citations_per_work": "134.99",
+            "multi_inst_pct": "47.0"
+          }
+        ]
+      },
+      "ds_institutions": {
+        "rows": 45,
+        "sample": [
+          {
+            "year": "2023",
+            "rank_in_year": "1",
+            "institution_name": "Universidade de São Paulo",
+            "state_code": "SP",
+            "region_name": "Sudeste",
+            "works_count": "13",
+            "cumulative_works": "13",
+            "total_citations": "1524",
+            "oa_pct": "92.3"
+          },
+          {
+            "year": "2023",
+            "rank_in_year": "2",
+            "institution_name": "Universidade Federal do Rio de Janeiro",
+            "state_code": "RJ",
+            "region_name": "Sudeste",
+            "works_count": "7",
+            "cumulative_works": "7",
+            "total_citations": "737",
+            "oa_pct": "85.7"
+          }
+        ]
+      },
+      "ds_regions": {
+        "rows": 15,
+        "sample": [
+          {
+            "year": "2023",
+            "regiao": "Sudeste",
+            "works_count": "57",
+            "institutions_count": "52",
+            "participacao_pct": "57.0",
+            "oa_pct": "93.0"
+          },
+          {
+            "year": "2023",
+            "regiao": "Nordeste",
+            "works_count": "26",
+            "institutions_count": "24",
+            "participacao_pct": "26.0",
+            "oa_pct": "92.3"
+          }
+        ]
+      },
+      "ds_states": {
+        "rows": 64,
+        "sample": [
+          {
+            "year": "2023",
+            "uf": "SP",
+            "estado": "São Paulo",
+            "regiao": "Sudeste",
+            "works_count": "33",
+            "institutions_count": "29",
+            "participacao_pct": "33.0"
+          },
+          {
+            "year": "2023",
+            "uf": "RJ",
+            "estado": "Rio de Janeiro",
+            "regiao": "Sudeste",
+            "works_count": "19",
+            "institutions_count": "11",
+            "participacao_pct": "19.0"
+          }
+        ]
+      },
+      "ds_topics": {
+        "rows": 30,
+        "sample": [
+          {
+            "year": "2023",
+            "rank_in_year": "1",
+            "topic_name": "Health, Nursing, Elderly Care",
+            "topic_domain": "Health Sciences",
+            "works_count": "4",
+            "total_citations": "462",
+            "oa_pct": "100.0"
+          },
+          {
+            "year": "2023",
+            "rank_in_year": "2",
+            "topic_name": "Artificial Intelligence in Education",
+            "topic_domain": "Social Sciences",
+            "works_count": "2",
+            "total_citations": "360",
+            "oa_pct": "100.0"
+          }
+        ]
+      },
+      "ds_collab": {
+        "rows": 9,
+        "sample": [
+          {
+            "year": "2023",
+            "collaboration_type": "instituicao_unica",
+            "works_count": "56",
+            "participacao_pct": "56.0",
+            "avg_institutions_per_work": "1.0",
+            "oa_pct": "87.5",
+            "avg_citations_per_work": "117.38"
+          },
+          {
+            "year": "2023",
+            "collaboration_type": "multi_estadual",
+            "works_count": "25",
+            "participacao_pct": "25.0",
+            "avg_institutions_per_work": "3.88",
+            "oa_pct": "100.0",
+            "avg_citations_per_work": "118.72"
+          }
+        ]
+      }
+    }
+  },
+  "status": "passed"
+}

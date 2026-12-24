@@ -1,0 +1,246 @@
+# Arquitetura Medalhão End-to-End no Databricks (Fast Track 3)
+
+**Autor:** Pedro Palmieri  
+**Ambiente alvo:** Databricks Free Edition (Computação Serverless + Unity Catalog + Delta Lake + Workflows + AI/BI Dashboard)  
+**Stack:** Python, PySpark & Spark SQL
+
+Este documento detalha o desenho técnico completo da evolução do projeto [`fast-track-dados`](../../README.md) para um pipeline end-to-end nativo no Databricks, estruturado em **Arquitetura Medalhão** com modelagem dimensional (**Star Schema**), carga incremental idempotente (`MERGE INTO`), governança Delta Lake e orquestração via **Databricks Workflows**.
+
+---
+
+## 1. Problema de Negócio e Perguntas Analíticas
+
+Instituições brasileiras publicam centenas de milhares de trabalhos científicos por ano, mas os dados de produção acadêmica (OpenAlex) e os códigos oficiais de território brasileiro (IBGE) vivem em fontes separadas e com estruturas aninhadas complexas.
+
+Este pipeline integra as duas fontes para responder a **cinco perguntas de negócio**:
+
+1. **Evolução anual (`gold_annual_production`):** Como varia o total nacional de trabalhos indexados no Brasil (`meta.count` do OpenAlex) por ano e qual o perfil de acesso aberto, citações e colaboração no recorte coletado?
+2. **Ranking institucional (`gold_institution_ranking`):** Quais instituições brasileiras lideram a produção científica (contagem integral, fracionada e acumulada), impacto em citações e acesso aberto?
+3. **Distribuição territorial (`gold_geographic_distribution`):** Como os trabalhos coletados se distribuem entre macrorregiões, estados (UFs) e municípios oficiais do IBGE?
+4. **Tendências temáticas (`gold_topic_trends`):** Quais temas científicos principais concentram mais trabalhos por ano e qual sua taxa de acesso aberto?
+5. **Rede de colaboração (`gold_collaboration_network`):** Qual a proporção de trabalhos produzidos por uma única instituição versus colaborações multi-institucionais (mesmo estado) e interestaduais?
+
+---
+
+## 2. Fontes de Dados (APIs REST sobre HTTPS porta 443)
+
+| API | Endpoints consumidos | Papel no pipeline | Requisitos atendidos |
+|---|---|---|---|
+| **OpenAlex** (`https://api.openalex.org`) | `GET /works`, `GET /works/{id}`, `GET /institutions` | Trabalhos com afiliação brasileira (`institutions.country_code:br`), listas aninhadas de `authorships`/`institutions`, temas, acesso aberto, citações e contagem nacional (`meta.count`) | Múltiplas entidades, JSON profundamente aninhado, paginação por cursor e filtro por ano |
+| **IBGE Localidades** (`https://servicodados.ibge.gov.br/api/v1/localidades`) | `GET /municipios`, `GET /regioes` (probe HTTPS) | Base oficial de municípios com hierarquia aninhada (`regiao-imediata.regiao-intermediaria.UF.regiao`) | Entidade geográfica oficial para cruzamento cidade + UF |
+
+### Resiliência e cuidados na extração
+- **Validação de conectividade HTTPS (porta 443):** executada logo no início da ingestão ([`check_connectivity`](../../src/medalhao_ingest.py)) antes de iniciar a coleta principal.
+- **Controle de taxa e retentativas:** [`HttpClient`](../../src/http_client.py) aplica intervalo configurável entre requisições, timeouts explícitos `(10s, 60s)`, backoff exponencial (até 4 tentativas) e respeito ao cabeçalho `Retry-After` para HTTP `429` e `5xx`, sem repetir erros `4xx` definitivos e sem expor URLs autenticadas ou credenciais.
+- **Recuperação de autorias truncadas:** a listagem `/works` retorna até 100 autores por trabalho; quando `len(authorships) >= 100`, o coletor consulta automaticamente `GET /works/{id}` para não perder afiliações brasileiras posicionadas após o corte.
+- **Credenciais seguras:** nenhuma chave fica no código ou nos JSONs. Para coletas com `max_pages > 1`, [`resolve_optional_api_key`](../../src/databricks_utils.py) lê opcionalmente de **Databricks Secrets** ou da variável de ambiente `OPENALEX_API_KEY`.
+
+---
+
+## 3. Diagrama da Arquitetura Medalhão no Unity Catalog
+
+```mermaid
+flowchart LR
+    subgraph APIs["Fontes Externas (HTTPS / 443)"]
+        OA["OpenAlex API\n/works, /works/{id}, /institutions"]
+        IBGE["IBGE Localidades API\n/municipios, /regioes"]
+    end
+
+    subgraph UC["Unity Catalog (Catálogo: workspace)"]
+        subgraph RAW["Landing / Raw (workspace.ft_raw)"]
+            VOL["Volume: landing\n/{entidade}/year=YYYY/month=MM/day=DD/*.json"]
+        end
+
+        subgraph BRONZE["Camada Bronze (workspace.ft_bronze - Delta)"]
+            B1["works\ninstitutions\nmunicipalities\ncoverage_manifest\n(+ _ingested_at, _source_file, _extract_date, _run_id)"]
+        end
+
+        subgraph SILVER["Camada Silver (workspace.ft_silver - Delta + MERGE)"]
+            S1["works\ninstitutions\nmunicipalities\nwork_affiliations\nannual_coverage\n(Tipagem, Explode, IBGE Join, Quality Checks)"]
+        end
+
+        subgraph GOLD["Camada Gold (workspace.ft_gold - Delta + UC Comments)"]
+            G1["Star Schema:\ndim_tempo, dim_geografia,\ndim_instituicao, dim_tema,\nfct_producao_cientifica"]
+            G2["Data Marts (BI):\ngold_annual_production,\ngold_institution_ranking,\ngold_geographic_distribution,\ngold_topic_trends,\ngold_collaboration_network"]
+        end
+    end
+
+    subgraph GOV["Governança & Consumo"]
+        DELTA["Delta Lake:\nDESCRIBE HISTORY\nTime Travel (VERSION AS OF)\nOPTIMIZE + ZORDER\nVACUUM RETAIN 168 HOURS"]
+        DASH["AI/BI Dashboard\nproducao_cientifica_br.lvdash.json"]
+    end
+
+    OA --> VOL
+    IBGE --> VOL
+    VOL -->|"02_landing_para_bronze.py\n(PySpark)"| B1
+    B1 -->|"03_bronze_para_silver.py\n(PySpark + Spark SQL MERGE)"| S1
+    S1 -->|"04_silver_para_gold.sql\n(Spark SQL)"| G1
+    G1 --> G2
+    S1 --> DELTA
+    G1 --> DELTA
+    G2 --> DELTA
+    G2 --> DASH
+```
+
+---
+
+## 4. Orquestração (Databricks Workflow DAG)
+
+O Workflow [`fast-track-dados-pipeline-medalhao`](../../databricks/workflows/pipeline_medalhao_job.json) executa **6 tarefas encadeadas em computação Serverless**, com parâmetros globais do Job repassados via `base_parameters` para os widgets de cada notebook e propagação dinâmica de `run_id` e `extract_date` via `dbutils.jobs.taskValues`:
+
+```mermaid
+flowchart LR
+    T0["1. setup_estrutura_uc\n00_criar_estrutura_uc.sql"] --> T1["2. ingestao_apis_landing\n01_ingestao_apis_landing.py"]
+    T1 -->|"taskValues: run_id, extract_date"| T2["3. landing_para_bronze\n02_landing_para_bronze.py"]
+    T2 -->|"taskValues: run_id, extract_date"| T3["4. bronze_para_silver\n03_bronze_para_silver.py"]
+    T3 --> T4["5. silver_para_gold\n04_silver_para_gold.sql"]
+    T4 --> T5["6. governanca_delta\n05_delta_timetravel_otimizacao.sql"]
+```
+
+### Parâmetros dinâmicos (Widgets / Job Parameters)
+
+| Parâmetro | Padrão | Função |
+|---|---|---|
+| `catalog` | `workspace` | Catálogo alvo no Unity Catalog |
+| `raw_schema`, `bronze_schema`, `silver_schema`, `gold_schema` | `ft_raw`, `ft_bronze`, `ft_silver`, `ft_gold` | Esquemas dedicados de cada camada Medalhão |
+| `start_year`, `end_year` | `2023`, `2025` | Janela de anos encerrados para extração no OpenAlex |
+| `max_pages`, `per_page`, `interval` | `1`, `100`, `1.0` | Controle de volume, paginação e rate limit da API |
+| `extract_date` | vazio (hoje UTC) | Data da partição `year=YYYY/month=MM/day=DD` na Landing |
+| `load_mode` | `append` | Estratégia de escrita na Bronze (`append` preserva histórico de cargas; `overwrite` recria) |
+
+---
+
+## 5. Modelo Dimensional da Camada Gold (Star Schema)
+
+```mermaid
+erDiagram
+    dim_tempo ||--o{ fct_producao_cientifica : "year_key"
+    dim_instituicao ||--o{ fct_producao_cientifica : "institution_key"
+    dim_geografia ||--o{ fct_producao_cientifica : "geo_key"
+    dim_tema ||--o{ fct_producao_cientifica : "topic_key"
+
+    dim_tempo {
+        INT year_key PK
+        INT year
+        STRING decade_label
+        BIGINT source_available_works
+        BIGINT last_fetched_works
+        BOOLEAN is_complete_collection
+        DATE last_extract_date
+    }
+
+    dim_instituicao {
+        STRING institution_key PK
+        STRING institution_id
+        STRING institution_name
+        STRING country_code
+        STRING city_source
+        STRING state_source
+        BIGINT municipality_id
+        STRING municipality_name
+        STRING state_code
+        STRING state_name
+        STRING region_name
+        STRING geo_status
+    }
+
+    dim_geografia {
+        BIGINT geo_key PK
+        BIGINT municipality_id
+        STRING municipality_name
+        STRING state_code
+        STRING state_name
+        STRING region_name
+    }
+
+    dim_tema {
+        STRING topic_key PK
+        STRING topic_id
+        STRING topic_name
+        STRING topic_domain
+    }
+
+    fct_producao_cientifica {
+        STRING work_id PK
+        STRING institution_key PK
+        INT year_key FK
+        BIGINT geo_key FK
+        STRING topic_key FK
+        DATE publication_date
+        BIGINT citations
+        BOOLEAN is_oa
+        STRING oa_status
+        INT authors_count
+        BIGINT institutions_in_work
+        BIGINT states_in_work
+        DOUBLE work_fractional_weight
+        BOOLEAN is_multi_institutional
+        BOOLEAN is_multi_state
+        STRING geo_status
+    }
+```
+
+### Regra de ouro de granularidade na Tabela Fato
+- **Grão:** 1 linha = 1 vínculo único `(work_id, institution_id)` com instituição brasileira.
+- **Prevenção de dupla contagem:** um mesmo trabalho científico em coautoria entre 3 universidades brasileiras gera 3 linhas na `fct_producao_cientifica`. Por isso:
+  - Para totais de citações ou contagem de artigos do recorte, os marts `gold_annual_production`, `gold_topic_trends` e `gold_collaboration_network` **deduplicam por `work_id`** antes de agregar.
+  - Em `gold_institution_ranking`, disponibilizamos tanto `works_count` (contagem integral de vínculos distintos) quanto `fractional_works_count` (`SUM(work_fractional_weight)`), permitindo análises aditivas sem dupla contagem.
+  - Em `gold_annual_production`, `source_available_works` vem exclusivamente de `meta.count` (total nacional indexado), mantendo separação explícita em relação a `collected_works` (recorte coletado).
+
+---
+
+## 6. Dicionário Resumido das Camadas
+
+| Camada | Objeto | Chave de Negócio | Estratégia de Carga |
+|---|---|---|---|
+| **Landing** | `/Volumes/workspace/ft_raw/landing/{entidade}/year=YYYY/month=MM/day=DD/{entidade}_{run_id}.json` | Arquivo imutável por `run_id` | Escrita particionada com SHA-256 |
+| **Bronze** | `ft_bronze.works`, `institutions`, `municipalities`, `coverage_manifest` | Append fiel + `_run_id` | Delta `append` (ou `overwrite`) com `_ingested_at`, `_source_file`, `_extract_date`, `_run_id` |
+| **Silver** | `ft_silver.works` | `work_id` | `MERGE INTO` idempotente |
+| **Silver** | `ft_silver.institutions` | `institution_id` | `MERGE INTO` idempotente |
+| **Silver** | `ft_silver.municipalities` | `municipality_id` | `MERGE INTO` idempotente |
+| **Silver** | `ft_silver.work_affiliations` | `(work_id, institution_id)` | `MERGE INTO` idempotente após `explode` + JOIN IBGE (`UNICODE_CI_AI` + `Federal District` → `Distrito Federal`) |
+| **Silver** | `ft_silver.annual_coverage` | `year` | `MERGE INTO` idempotente |
+| **Gold** | `dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica` | Chaves dimensionais + `(work_id, institution_key)` | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
+| **Gold** | `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network` | Granularidade analítica por mart | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
+
+---
+
+## 7. Qualidade, Delta Lake e Governança
+
+1. **Validações automatizadas na Silver (`03_bronze_para_silver.py`):**
+   - Unicidade de chave primária em todas as 5 tabelas Silver (`works`, `institutions`, `municipalities`, `work_affiliations`, `annual_coverage`).
+   - Integridade referencial: nenhum trabalho na Silver sem afiliação brasileira correspondente (`LEFT ANTI JOIN`).
+   - Consistência de domínio: `publication_date` não nula, `year(publication_date) = year` e `citations >= 0`.
+   - Falha explícita (exceção) se qualquer regra crítica apresentar divergência, bloqueando a propagação para a Gold no Workflow.
+2. **Versionamento e Time Travel (`05_delta_timetravel_otimizacao.sql`):**
+   - `DESCRIBE HISTORY` auditando criação, `MERGE INTO`, `OPTIMIZE` e `VACUUM`.
+   - Consulta explícita comparando `VERSION AS OF 0` contra a versão atual de `ft_silver.works`, comprovando rastreabilidade histórica e idempotência após múltiplas execuções.
+3. **Otimização e Retenção:**
+   - `OPTIMIZE ... ZORDER BY (...)` nas chaves de filtro/junção mais usadas na Silver e na Gold.
+   - `VACUUM ... RETAIN 168 HOURS` (7 dias), equilibrando limpeza de arquivos órfãos e preservação segura do Time Travel.
+4. **Catálogo Documentado:**
+   - Todas as tabelas e colunas principais da Gold possuem `COMMENT` no Unity Catalog, auditáveis via `workspace.information_schema.tables` e `workspace.information_schema.columns`.
+
+---
+
+## 8. Como Executar no Databricks Free Edition
+
+### Opção A — Deploy e execução automatizados via Databricks CLI
+```bash
+# 1. Autenticar via OAuth no navegador (sem tokens fixos no código)
+databricks auth login --host https://SEU-WORKSPACE --profile fast-track
+
+# 2. Publicar módulos, notebooks, criar o Workflow, importar o AI/BI Dashboard e rodar o pipeline
+.venv/bin/python databricks/scripts/deploy_databricks.py --profile fast-track --dashboard --run
+```
+
+### Opção B — Execução manual pela interface do Databricks
+1. Importe o repositório (ou a pasta `databricks/` + `src/`) no seu Workspace do Databricks.
+2. Em **Workflows → Jobs**, importe/configure o job usando [`databricks/workflows/pipeline_medalhao_job.json`](../../databricks/workflows/pipeline_medalhao_job.json) apontando para os notebooks no seu Workspace (compute Serverless).
+3. Clique em **Run now** (opcionalmente ajustando parâmetros como `start_year`, `end_year` ou `per_page`).
+4. Abra o AI/BI Dashboard importado a partir de [`databricks/dashboard/producao_cientifica_br.lvdash.json`](../../databricks/dashboard/producao_cientifica_br.lvdash.json) conectado às tabelas de `workspace.ft_gold`.
+
+### Testes unitários locais (sem dependência de rede ou credenciais)
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
