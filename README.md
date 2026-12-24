@@ -54,10 +54,11 @@ Configurei a camada de atualização automatizada diretamente no Workflow [`pipe
 3. **Decisão automática (`If/Else` — `verificar_novos_dados`):**
    - **Se houver dados novos ou alterados** (ou se eu passar `force_gold = true`): a condição dispara `silver_para_gold` e `governanca_delta`, atualizando as tabelas analíticas e registrando `status = UPDATED`.
    - **Se não houver atualizações:** a condição pula `silver_para_gold` e `governanca_delta` (`SKIPPED / EXCLUDED`), preserva a Gold intacta, fecha o Job como `SUCCESS` e registra `status = NO_CHANGES`.
-4. **Logs e datas de frescor em 3 lugares de fácil acesso:**
-   - **Unity Catalog:** tabela `workspace.ft_gold.gold_pipeline_execution_log` (`executed_at_utc`, `latest_publication_date`, `status`, contagens e mensagem).
+4. **Logs, guardrails e datas de frescor em 3 lugares de fácil acesso:**
+   - **Unity Catalog:** `workspace.ft_gold.gold_pipeline_execution_log` (resumo por execução: `executed_at_utc`, `latest_publication_date`, `status`, contagens e mensagem) e **`workspace.ft_gold.gold_pipeline_step_log`** (log detalhado por camada e passo: `stage`, `step_name`, `status`, `records_in`, `records_out`, `records_rejected`, `duration_ms`, `error_type` e mensagem sanitizada).
+   - **Guardrails contra falhas de API e dados corrompidos (`src/pipeline_logging.py`):** validação de contrato JSON em OpenAlex (`/works`, `/institutions`) e IBGE (mínimo de 5.500 municípios e hierarquia UF/região intacta), releitura de integridade pós-gravação na Landing, retentativas logadas no `HttpClient` (`429`/`5xx`/`Timeout`) e no Workflow (`max_retries: 2`, `timeout_seconds: 600`), bloqueio de descarte excessivo (> 20%) na Silver e alerta/bloqueio de conciliação IBGE (> 10% alerta, > 50% bloqueio).
    - **AI/BI Dashboard:** KPIs no topo (**Última Execução da Pipeline (BRT)**, **Data Mais Recente Encontrada nos Dados** e **Status**) + tabela **Log de Execuções da Pipeline** no rodapé.
-   - **Repositório Git:** cópia exportada em [databricks/evidencias/logs_execucao_pipeline.json](databricks/evidencias/logs_execucao_pipeline.json).
+   - **Repositório Git:** cópias exportadas em [databricks/evidencias/logs_execucao_pipeline.json](databricks/evidencias/logs_execucao_pipeline.json) e [databricks/evidencias/logs_etapas_pipeline.json](databricks/evidencias/logs_etapas_pipeline.json).
 
 ### Notebooks, Workflow e Dashboard (organizados por camada)
 

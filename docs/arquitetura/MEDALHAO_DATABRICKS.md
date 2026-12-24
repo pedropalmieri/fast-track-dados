@@ -214,14 +214,16 @@ erDiagram
 
 ---
 
-## 7. Qualidade, Delta Lake e Governança
+## 7. Qualidade, Guardrails, Logs Estruturados e Governança Delta
 
-1. **Validações automatizadas na Silver (`03_bronze_para_silver.py`):**
-   - Unicidade de chave primária em todas as 5 tabelas Silver (`works`, `institutions`, `municipalities`, `work_affiliations`, `annual_coverage`).
-   - Integridade referencial: nenhum trabalho na Silver sem afiliação brasileira correspondente (`LEFT ANTI JOIN`).
-   - Consistência de domínio: `publication_date` não nula, `year(publication_date) = year` e `citations >= 0`.
-   - Falha explícita (exceção) se qualquer regra crítica apresentar divergência, bloqueando a propagação para a Gold no Workflow.
-2. **Versionamento e Time Travel (`05_delta_timetravel_otimizacao.sql`):**
+1. **Logs estruturados em todo o processo (`src/pipeline_logging.py`):**
+   - `PipelineLogger` emite JSON-lines padronizados em todas as camadas (`timestamp_utc`, `run_id`, `stage`, `step`, `level`, `status`, `duration_ms`, `metrics`, `error_type`) com mascaramento automático de credenciais (`api_key=***`, `token=***`).
+   - Cada etapa persiste seu resultado (inclusive `FAILED` dentro de `try/except`) em **`workspace.ft_gold.gold_pipeline_step_log`** (espelhada em [`databricks/evidencias/logs_etapas_pipeline.json`](../../databricks/evidencias/logs_etapas_pipeline.json)), além do resumo consolidado em **`workspace.ft_gold.gold_pipeline_execution_log`**.
+2. **Guardrails contra mudanças/indisponibilidade de APIs e inconsistência de dados:**
+   - **Extração (`http_client.py` + `medalhao_ingest.py`):** retentativas com backoff exponencial e `Retry-After` logadas em JSON; `ApiContractError` se OpenAlex alterar `meta.count`/`results`/`authorships` ou se o IBGE devolver menos de 5.500 municípios ou mudar a hierarquia `regiao-imediata.regiao-intermediaria.UF.regiao`; releitura de integridade de cada arquivo gravado na Landing; `max_retries: 2` (30s) e `timeout_seconds: 600` no Workflow.
+   - **Bronze (`02_landing_para_bronze.py`):** valida volume mínimo por entidade (`municipalities >= 5500`, demais `>= 1`) antes de gravar Delta.
+   - **Silver (`03_bronze_para_silver.py`):** `check_rejection_threshold` bloqueia a carga se mais de 20% dos trabalhos forem descartados por inconsistência; guardrail geográfico alerta se > 10% ficarem sem município IBGE e bloqueia se > 50%; valida unicidade de chaves, datas, citações e integridade referencial antes de liberar a Gold.
+3. **Versionamento e Time Travel (`05_delta_timetravel_otimizacao.sql`):**
    - `DESCRIBE HISTORY` auditando criação, `MERGE INTO`, `OPTIMIZE` e `VACUUM`.
    - Consulta explícita comparando `VERSION AS OF 0` contra a versão atual de `ft_silver.works`, comprovando rastreabilidade histórica e idempotência após múltiplas execuções.
 3. **Otimização e Retenção:**
