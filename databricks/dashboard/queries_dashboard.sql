@@ -42,18 +42,34 @@ FROM workspace.ft_gold.gold_geographic_distribution
 WHERE geo_level IN ('regiao', 'estado')
 ORDER BY year, geo_level, works_count DESC;
 
--- 4. Top 10 temas principais por ano com proporção de acesso aberto
+-- 4a. Top 10 temas principais por ano com proporção de acesso aberto
+WITH ranked AS (
+    SELECT
+        year,
+        rank_in_year,
+        topic_name,
+        topic_domain,
+        works_count,
+        total_citations,
+        round(oa_share * 100, 1) AS oa_pct,
+        row_number() OVER (PARTITION BY year ORDER BY works_count DESC, total_citations DESC, topic_name) AS rn
+    FROM workspace.ft_gold.gold_topic_trends
+)
+SELECT year, rank_in_year, topic_name, topic_domain, works_count, oa_pct, total_citations
+FROM ranked
+WHERE rn <= 10
+ORDER BY year, rn;
+
+-- 4b. Distribuição por grande área (domínio científico) por ano
 SELECT
     year,
-    rank_in_year,
-    topic_name,
     topic_domain,
-    works_count,
-    round(oa_share * 100, 1) AS oa_pct,
-    total_citations
+    sum(works_count) AS works_count,
+    sum(total_citations) AS total_citations,
+    round(try_divide(sum(oa_count), sum(works_count)) * 100, 1) AS oa_pct
 FROM workspace.ft_gold.gold_topic_trends
-WHERE rank_in_year <= 10
-ORDER BY year, rank_in_year, topic_name;
+GROUP BY year, topic_domain
+ORDER BY year, works_count DESC;
 
 -- 5. Perfil de colaboração multi-institucional e interestadual
 SELECT

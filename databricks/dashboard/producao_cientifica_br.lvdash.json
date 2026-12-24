@@ -22,8 +22,13 @@
     },
     {
       "name": "ds_topics",
-      "displayName": "Top Temas de Pesquisa",
-      "query": "SELECT year, rank_in_year, topic_name, topic_domain, works_count, total_citations, round(oa_share * 100, 1) AS oa_pct FROM workspace.ft_gold.gold_topic_trends WHERE rank_in_year <= 10 ORDER BY year, rank_in_year, topic_name"
+      "displayName": "Top 10 Temas de Pesquisa por Ano",
+      "query": "WITH ranked AS (SELECT year, rank_in_year, topic_name, topic_domain, works_count, total_citations, round(oa_share * 100, 1) AS oa_pct, row_number() OVER (PARTITION BY year ORDER BY works_count DESC, total_citations DESC, topic_name) AS rn FROM workspace.ft_gold.gold_topic_trends) SELECT year, rank_in_year, topic_name, topic_domain, works_count, total_citations, oa_pct FROM ranked WHERE rn <= 10 ORDER BY year, rn"
+    },
+    {
+      "name": "ds_topic_domains",
+      "displayName": "Grandes Áreas (Domínios Científicos)",
+      "query": "SELECT year, topic_domain, sum(works_count) AS works_count, sum(total_citations) AS total_citations, round(try_divide(sum(oa_count), sum(works_count)) * 100, 1) AS oa_pct FROM workspace.ft_gold.gold_topic_trends GROUP BY year, topic_domain ORDER BY year, works_count DESC"
     },
     {
       "name": "ds_collab",
@@ -88,6 +93,14 @@
                 }
               },
               {
+                "name": "q_filter_year_domains",
+                "query": {
+                  "datasetName": "ds_topic_domains",
+                  "fields": [{ "name": "year", "expression": "`year`" }],
+                  "disaggregated": false
+                }
+              },
+              {
                 "name": "q_filter_year_collab",
                 "query": {
                   "datasetName": "ds_collab",
@@ -106,6 +119,7 @@
                   { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_regions" },
                   { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_states" },
                   { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_topics" },
+                  { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_domains" },
                   { "fieldName": "year", "displayName": "Ano", "queryName": "q_filter_year_collab" }
                 ]
               },
@@ -282,6 +296,68 @@
         },
         {
           "widget": {
+            "name": "chart_topics_bar",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_topics",
+                  "fields": [
+                    { "name": "topic_name", "expression": "`topic_name`" },
+                    { "name": "sum(works_count)", "expression": "SUM(`works_count`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "sum(works_count)", "scale": { "type": "quantitative" }, "displayName": "Trabalhos" },
+                "y": {
+                  "fieldName": "topic_name",
+                  "scale": { "type": "categorical", "sort": { "by": "y-reversed" } },
+                  "displayName": "Tema Principal"
+                }
+              },
+              "frame": { "showTitle": true, "title": "P4: Principais Temas das Produções Científicas" }
+            }
+          },
+          "position": { "x": 0, "y": 15, "width": 3, "height": 6 }
+        },
+        {
+          "widget": {
+            "name": "chart_topic_domains",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_topic_domains",
+                  "fields": [
+                    { "name": "topic_domain", "expression": "`topic_domain`" },
+                    { "name": "year", "expression": "`year`" },
+                    { "name": "sum(works_count)", "expression": "SUM(`works_count`)" }
+                  ],
+                  "disaggregated": false
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "bar",
+              "encodings": {
+                "x": { "fieldName": "topic_domain", "scale": { "type": "categorical" }, "displayName": "Grande Área Científica" },
+                "y": { "fieldName": "sum(works_count)", "scale": { "type": "quantitative" }, "displayName": "Trabalhos" },
+                "color": { "fieldName": "year", "scale": { "type": "categorical" }, "displayName": "Ano" }
+              },
+              "frame": { "showTitle": true, "title": "P4: Produções por Grande Área (Domínio Científico)" }
+            }
+          },
+          "position": { "x": 3, "y": 15, "width": 3, "height": 6 }
+        },
+        {
+          "widget": {
             "name": "table_topics",
             "queries": [
               {
@@ -315,10 +391,10 @@
                   { "fieldName": "total_citations", "displayName": "Citações" }
                 ]
               },
-              "frame": { "showTitle": true, "title": "P4: Principais Temas de Pesquisa e Acesso Aberto" }
+              "frame": { "showTitle": true, "title": "P4: Detalhamento dos Principais Temas e Acesso Aberto" }
             }
           },
-          "position": { "x": 0, "y": 15, "width": 6, "height": 6 }
+          "position": { "x": 0, "y": 21, "width": 6, "height": 6 }
         }
       ]
     }
