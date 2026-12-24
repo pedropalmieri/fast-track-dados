@@ -13,7 +13,9 @@
 dbutils.widgets.text("catalog", "workspace", "Catálogo Unity Catalog")
 dbutils.widgets.text("bronze_schema", "ft_bronze", "Esquema Bronze")
 dbutils.widgets.text("silver_schema", "ft_silver", "Esquema Silver")
+dbutils.widgets.text("gold_schema", "ft_gold", "Esquema Gold (onde gravo o log de execuções)")
 dbutils.widgets.text("run_id", "", "ID da execução (vazio = task anterior ou todos os registros da Bronze)")
+dbutils.widgets.dropdown("force_gold", "false", ["false", "true"], "Forçar atualização da Gold mesmo sem dados novos")
 
 # COMMAND ----------
 
@@ -35,10 +37,25 @@ from src.databricks_utils import resolve_task_param, validate_identifier
 catalog = validate_identifier(dbutils.widgets.get("catalog"), "catálogo")
 bronze_schema = validate_identifier(dbutils.widgets.get("bronze_schema"), "esquema Bronze")
 silver_schema = validate_identifier(dbutils.widgets.get("silver_schema"), "esquema Silver")
+gold_schema = validate_identifier(dbutils.widgets.get("gold_schema"), "esquema Gold")
 run_id = resolve_task_param(dbutils, "run_id", "landing_para_bronze", "run_id", "")
+force_gold = dbutils.widgets.get("force_gold").strip().lower() == "true"
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{silver_schema}")
-print(f"Silver | bronze={catalog}.{bronze_schema} -> silver={catalog}.{silver_schema} | run_id={run_id or 'ALL'}")
+spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{gold_schema}")
+print(
+    f"Silver | bronze={catalog}.{bronze_schema} -> silver={catalog}.{silver_schema} "
+    f"| run_id={run_id or 'ALL'} | force_gold={force_gold}"
+)
+
+
+def _merge_counts(result_df) -> tuple[int, int]:
+    """Lê quantas linhas foram inseridas e realmente atualizadas pelo MERGE INTO."""
+    row = result_df.first()
+    if row is None:
+        return 0, 0
+    metrics = row.asDict()
+    return int(metrics.get("num_inserted_rows", 0)), int(metrics.get("num_updated_rows", 0))
 
 
 def read_bronze(entity: str):
@@ -119,13 +136,26 @@ CREATE TABLE IF NOT EXISTS {catalog}.{silver_schema}.works (
 COMMENT 'Trabalhos científicos do OpenAlex limpos, tipados e deduplicados por work_id.'
 """)
 
-spark.sql(f"""
+# Só atualizo quando algum atributo de negócio realmente mudou, para saber se houve novidade na coleta.
+works_merge = spark.sql(f"""
 MERGE INTO {catalog}.{silver_schema}.works AS target
 USING stg_silver_works AS source
 ON target.work_id = source.work_id
-WHEN MATCHED THEN UPDATE SET *
+WHEN MATCHED AND (
+    target.title IS DISTINCT FROM source.title OR
+    target.year IS DISTINCT FROM source.year OR
+    target.publication_date IS DISTINCT FROM source.publication_date OR
+    target.citations IS DISTINCT FROM source.citations OR
+    target.is_oa IS DISTINCT FROM source.is_oa OR
+    target.oa_status IS DISTINCT FROM source.oa_status OR
+    target.topic_id IS DISTINCT FROM source.topic_id OR
+    target.topic_name IS DISTINCT FROM source.topic_name OR
+    target.topic_domain IS DISTINCT FROM source.topic_domain OR
+    target.authors_count IS DISTINCT FROM source.authors_count
+) THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """)
+works_inserted, works_updated = _merge_counts(works_merge)
 
 # COMMAND ----------
 
@@ -331,13 +361,19 @@ CREATE TABLE IF NOT EXISTS {catalog}.{silver_schema}.work_affiliations (
 COMMENT 'Relacionamento único (work_id, institution_id) com enriquecimento geográfico oficial do IBGE.'
 """)
 
-spark.sql(f"""
+aff_merge = spark.sql(f"""
 MERGE INTO {catalog}.{silver_schema}.work_affiliations AS target
 USING stg_silver_work_affiliations AS source
 ON target.work_id = source.work_id AND target.institution_id = source.institution_id
-WHEN MATCHED THEN UPDATE SET *
+WHEN MATCHED AND (
+    target.institution_name IS DISTINCT FROM source.institution_name OR
+    target.municipality_id IS DISTINCT FROM source.municipality_id OR
+    target.state_code IS DISTINCT FROM source.state_code OR
+    target.geo_status IS DISTINCT FROM source.geo_status
+) THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """)
+aff_inserted, aff_updated = _merge_counts(aff_merge)
 
 # COMMAND ----------
 
@@ -384,13 +420,18 @@ CREATE TABLE IF NOT EXISTS {catalog}.{silver_schema}.annual_coverage (
 COMMENT 'Contagem nacional anual do OpenAlex (meta.count) para separar total indexado do recorte coletado.'
 """)
 
-spark.sql(f"""
+cov_merge = spark.sql(f"""
 MERGE INTO {catalog}.{silver_schema}.annual_coverage AS target
 USING stg_silver_annual_coverage AS source
 ON target.year = source.year
-WHEN MATCHED THEN UPDATE SET *
+WHEN MATCHED AND (
+    target.source_available_works IS DISTINCT FROM source.source_available_works OR
+    target.last_fetched_works IS DISTINCT FROM source.last_fetched_works OR
+    target.is_complete IS DISTINCT FROM source.is_complete
+) THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """)
+cov_inserted, cov_updated = _merge_counts(cov_merge)
 
 # COMMAND ----------
 
@@ -440,4 +481,107 @@ print(json.dumps(result_payload, ensure_ascii=False, indent=2))
 if failed:
     raise RuntimeError(f"Auditoria da camada Silver reprovada: {failed}")
 
+# COMMAND ----------
+
+# MAGIC %md
+# MAGIC ## 3.6. Log de Execuções e Decisão Automática de Atualização da Gold
+# MAGIC
+# MAGIC Aqui eu registro cada execução em `gold_pipeline_execution_log` (com a data da execução e a data de publicação mais recente encontrada) e publico `has_changes` via `taskValues`. Se não houver dados novos nem alterações, o Workflow pula a reconstrução da Gold sem perder nenhum dado anterior e deixa o motivo claro no log e no Dashboard.
+
+# COMMAND ----------
+
+latest_dates = spark.sql(f"""
+    SELECT
+        max(publication_date) AS latest_publication_date,
+        max(extract_date) AS latest_extract_date
+    FROM {catalog}.{silver_schema}.works
+""").first()
+
+gold_exists = spark.catalog.tableExists(f"{catalog}.{gold_schema}.fct_producao_cientifica")
+aff_changed = aff_inserted + aff_updated
+cov_changed = cov_inserted + cov_updated
+data_changed = (works_inserted + works_updated + aff_changed + cov_changed) > 0
+should_update_gold = data_changed or (not gold_exists) or force_gold
+
+if data_changed:
+    exec_status = "UPDATED"
+    exec_message = (
+        f"Novos dados encontrados: {works_inserted} trabalho(s) inserido(s), {works_updated} atualizado(s), "
+        f"{aff_changed} vínculo(s) alterado(s) e {cov_changed} cobertura(s) anual(is). Gold atualizada."
+    )
+elif not gold_exists or force_gold:
+    exec_status = "UPDATED"
+    exec_message = "Reprocessamento da camada Gold solicitado (primeira carga ou force_gold=true); dados anteriores preservados."
+else:
+    exec_status = "NO_CHANGES"
+    exec_message = "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
+
+spark.sql(f"""
+CREATE TABLE IF NOT EXISTS {catalog}.{gold_schema}.gold_pipeline_execution_log (
+    run_id STRING NOT NULL,
+    executed_at_utc TIMESTAMP NOT NULL,
+    extract_date DATE,
+    latest_publication_date DATE,
+    status STRING NOT NULL,
+    new_works_inserted BIGINT NOT NULL,
+    works_updated BIGINT NOT NULL,
+    affiliations_changed BIGINT NOT NULL,
+    coverage_changed BIGINT NOT NULL,
+    total_silver_works BIGINT NOT NULL,
+    gold_refreshed BOOLEAN NOT NULL,
+    message STRING NOT NULL
+) USING DELTA
+COMMENT 'Log de execuções da pipeline automatizada, registrando quando os dados foram verificados, a data de publicação mais recente e se houve atualizações na camada Gold.'
+""")
+
+log_row = spark.createDataFrame(
+    [(
+        run_id or "manual",
+        latest_dates["latest_extract_date"],
+        latest_dates["latest_publication_date"],
+        exec_status,
+        int(works_inserted),
+        int(works_updated),
+        int(aff_changed),
+        int(cov_changed),
+        int(silver_counts["works"]),
+        bool(should_update_gold),
+        exec_message,
+    )],
+    schema=(
+        "run_id STRING, extract_date DATE, latest_publication_date DATE, status STRING, "
+        "new_works_inserted BIGINT, works_updated BIGINT, affiliations_changed BIGINT, "
+        "coverage_changed BIGINT, total_silver_works BIGINT, gold_refreshed BOOLEAN, message STRING"
+    ),
+).select(
+    "run_id",
+    F.current_timestamp().alias("executed_at_utc"),
+    "extract_date",
+    "latest_publication_date",
+    "status",
+    "new_works_inserted",
+    "works_updated",
+    "affiliations_changed",
+    "coverage_changed",
+    "total_silver_works",
+    "gold_refreshed",
+    "message",
+)
+log_row.write.format("delta").mode("append").saveAsTable(f"{catalog}.{gold_schema}.gold_pipeline_execution_log")
+
+# Publico has_changes para a condition_task do Workflow decidir se dispara Gold + Governança.
+dbutils.jobs.taskValues.set(key="has_changes", value="true" if should_update_gold else "false")
+dbutils.jobs.taskValues.set(key="execution_status", value=exec_status)
+
+result_payload["execution_log"] = {
+    "status": exec_status,
+    "gold_refreshed": should_update_gold,
+    "new_works_inserted": works_inserted,
+    "works_updated": works_updated,
+    "affiliations_changed": aff_changed,
+    "coverage_changed": cov_changed,
+    "latest_publication_date": str(latest_dates["latest_publication_date"]),
+    "message": exec_message,
+}
+print(json.dumps(result_payload["execution_log"], ensure_ascii=False, indent=2))
 dbutils.notebook.exit(json.dumps(result_payload, ensure_ascii=False))
