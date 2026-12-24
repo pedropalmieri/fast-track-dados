@@ -49,6 +49,23 @@ class DatabricksAssetsTests(unittest.TestCase):
             self.assertNotIn("ft_bronze", dataset["query"])
             self.assertNotIn("ft_silver", dataset["query"])
 
+    def test_gold_notebook_defines_star_schema_marts_and_uc_comments(self):
+        gold_sql = (ROOT / "databricks/notebooks/04_gold/04_silver_para_gold.sql").read_text(encoding="utf-8")
+        for table in (
+            "dim_tempo",
+            "dim_geografia",
+            "dim_instituicao",
+            "dim_tema",
+            "fct_producao_cientifica",
+            "gold_annual_production",
+            "gold_institution_ranking",
+            "gold_geographic_distribution",
+            "gold_topic_trends",
+            "gold_collaboration_network",
+        ):
+            self.assertIn(f".{table}", gold_sql)
+        self.assertGreaterEqual(gold_sql.count("ALTER COLUMN"), 20)
+
 
 if __name__ == "__main__":
     unittest.main()
