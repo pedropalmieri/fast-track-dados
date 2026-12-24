@@ -1,12 +1,76 @@
-# Produção científica brasileira com Python e SQL
+# Produção científica brasileira com Python, PySpark e Databricks (Arquitetura Medalhão)
 
-Desafio FT03 - Projeto 1, como prática após a **Trilha Engenharia de Dados POD TILLER**, disponibilizada pela Compass UOL na Udemy.
+Desafio Prático **Fast Track 3 – Engenharia de Dados (Tiller Petrobras / Compass UOL)**: pipeline de dados **end-to-end no Databricks Free Edition (Serverless)** com ingestão via APIs REST, **Arquitetura Medalhão** (Landing/Raw, Bronze, Silver e Gold), **Delta Lake**, **Unity Catalog**, **Workflows** e **AI/BI Dashboard**.
+
+**Autor: Pedro Palmieri.**
+
+---
+
+## Entrega Final — Pipeline End-to-End Medalhão no Databricks
+
+Esta entrega evolui o projeto original do repositório para uma arquitetura analítica completa executada nativamente no **Databricks Serverless** com **Python, PySpark e Spark SQL**:
+
+- **Documentação completa de arquitetura (diagramas Mermaid, Star Schema e dicionário de camadas):** [docs/arquitetura/MEDALHAO_DATABRICKS.md](docs/arquitetura/MEDALHAO_DATABRICKS.md)
+- **Evidências reais do Workflow, idempotência (`MERGE`), Time Travel e AI/BI Dashboard:** [databricks/evidencias/README.md](databricks/evidencias/README.md)
+
+### Arquitetura Medalhão implementada no Unity Catalog (`workspace`)
+
+```mermaid
+flowchart LR
+    APIs["OpenAlex + IBGE\n(HTTPS / 443)"] --> RAW["Landing / Raw\nVolume: workspace.ft_raw.landing\n/{entidade}/year=YYYY/month=MM/day=DD/"]
+    RAW -->|"PySpark"| BRONZE["Bronze (Delta)\nworkspace.ft_bronze.*\n(+ auditoria técnica)"]
+    BRONZE -->|"PySpark + MERGE INTO"| SILVER["Silver (Delta)\nworkspace.ft_silver.*\n(tipagem, explode, IBGE, quality)"]
+    SILVER -->|"Spark SQL"| GOLD["Gold (Delta + UC Comments)\nworkspace.ft_gold.*\n(Star Schema + 5 Data Marts)"]
+    GOLD --> DASH["AI/BI Dashboard\n+ Delta Time Travel / OPTIMIZE / VACUUM"]
+```
+
+### Notebooks, Workflow e Dashboard (organizados por camada)
+
+| Etapa | Artefato | Responsabilidade |
+|---|---|---|
+| **00 - Setup UC** | [00_criar_estrutura_uc.sql](databricks/notebooks/00_setup/00_criar_estrutura_uc.sql) | Cria esquemas `ft_raw`, `ft_bronze`, `ft_silver`, `ft_gold` e Volume `landing` |
+| **01 - Ingestão** | [01_ingestao_apis_landing.py](databricks/notebooks/01_ingestao/01_ingestao_apis_landing.py) | Valida HTTPS (porta 443), extrai OpenAlex + IBGE com paginação/retry e grava JSONs particionados por entidade e `year/month/day` |
+| **02 - Bronze** | [02_landing_para_bronze.py](databricks/notebooks/02_bronze/02_landing_para_bronze.py) | Leitura PySpark fiel dos JSONs para tabelas Delta gerenciadas + `_ingested_at`, `_source_file`, `_extract_date`, `_run_id` |
+| **03 - Silver** | [03_bronze_para_silver.py](databricks/notebooks/03_silver/03_bronze_para_silver.py) | Limpeza, tipagem, `explode`, cruzamento IBGE, auditoria de qualidade e **upsert idempotente (`MERGE INTO`)** |
+| **04 - Gold** | [04_silver_para_gold.sql](databricks/notebooks/04_gold/04_silver_para_gold.sql) | **Star Schema** (`dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica`) + **5 Data Marts** respondendo às perguntas de negócio + comentários no Unity Catalog |
+| **05 - Governança** | [05_delta_timetravel_otimizacao.sql](databricks/notebooks/05_governanca/05_delta_timetravel_otimizacao.sql) | `DESCRIBE HISTORY`, **Time Travel (`VERSION AS OF`)**, `OPTIMIZE + ZORDER`, `VACUUM RETAIN 168 HOURS` e conferência via `information_schema` |
+| **Módulos compartilhados** | [src/medalhao_ingest.py](src/medalhao_ingest.py), [src/databricks_utils.py](src/databricks_utils.py), [src/http_client.py](src/http_client.py) | Reaproveitamento de código entre notebooks, validação de identificadores, `taskValues`/widgets e leitura opcional via Databricks Secrets |
+| **Orquestração** | [pipeline_medalhao_job.json](databricks/workflows/pipeline_medalhao_job.json) | Databricks Workflow multi-tarefa (6 etapas encadeadas com parâmetros dinâmicos) |
+| **Visualização** | [producao_cientifica_br.lvdash.json](databricks/dashboard/producao_cientifica_br.lvdash.json) | AI/BI Dashboard nativo publicado sobre `workspace.ft_gold` |
+
+### Como executar a entrega Medalhão
+
+```bash
+# 1. Validar testes unitários locais (28 testes offline, sem credenciais)
+.venv/bin/python -m unittest discover -s tests -v
+
+# 2. Autenticar via OAuth no navegador (sem tokens fixos no repositório)
+databricks auth login --host https://SEU-WORKSPACE --profile fast-track
+
+# 3. Publicar módulos, notebooks, Workflow, AI/BI Dashboard e executar o pipeline no Serverless
+.venv/bin/python databricks/scripts/deploy_databricks.py --profile fast-track --dashboard --run
+
+# 4. Coletar evidências reais do Unity Catalog e Delta Lake (Time Travel e idempotência)
+.venv/bin/python databricks/scripts/coletar_evidencias.py --profile fast-track
+```
+
+### Resumo das evidências reais validadas (`2026-12-24`)
+- **Workflow executado 2 vezes com sucesso (`job_id=593704773841371`):** `run_id=239122077021383` (4m42s) e `run_id=229986421438577` (3m49s).
+- **Idempotência comprovada:** após 2 execuções, `ft_bronze.works` acumulou **600** linhas (`append`), enquanto `ft_silver.works` manteve **300** linhas e `ft_silver.work_affiliations` manteve **562** vínculos únicos (**100%** conciliados com o IBGE).
+- **Governança Delta & Unity Catalog:** histórico com versões `0` (`CREATE`) → `1` (`MERGE`) → `4` (`MERGE`) consultável via `VERSION AS OF`, manutenção com `OPTIMIZE` e `VACUUM RETAIN 168 HOURS`, e **10/10 tabelas Gold** + **47 colunas** comentadas no Unity Catalog.
+- **AI/BI Dashboard publicado:** `Producao Cientifica Brasileira - Gold (Medalhao)` (`dashboard_id=01f1ff9cc9591c72bf0cbd2c46fb9df6`).
+
+---
+
+## Histórico da Entrega Anterior (Projeto 1 — SQL Warehouse & Referência DuckDB)
+
+Abaixo é preservada a documentação completa da primeira versão do repositório (coleta local via `run.sh`, entrega `267adc0cb454` no Databricks SQL e referência histórica em DuckDB):
 
 A ideia é olhar para os trabalhos ligados a instituições brasileiras: como a contagem muda por ano e onde aparecem as instituições, cidades e temas de pesquisa. Para isso, juntei dados do OpenAlex com os municípios do IBGE.
 
 Separei a coleta da transformação: uso Python para chamar as APIs e lidar com a paginação, e Databricks SQL para abrir as listas de afiliações, cruzar as fontes e publicar as tabelas. Mantive a primeira implementação com DuckDB para mostrar de onde parti. Os números de `RESULTADOS.md` pertencem àquela coleta histórica.
 
-**Autor: Pedro Palmieri.** Para explorar os resultados, comece por [Consumir a entrega publicada](#consumir-a-entrega-publicada). Para gerar outra entrega, siga [Como rodar](#como-rodar). Para verificar os resultados, consulte [Testes](#testes). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
+Para explorar os resultados da entrega anterior, comece por [Consumir a entrega publicada](#consumir-a-entrega-publicada). Para gerar outra entrega daquela versão, siga [Como rodar](#como-rodar). Para verificar os resultados, consulte [Testes](#testes). O [guia passo a passo](GUIA_PASSO_A_PASSO.md) documenta a primeira versão, em DuckDB.
 
 O [README das APIs](docs/apis/README.md) traz as chamadas, os JSONs esperados, o cruzamento entre as fontes e a diferença entre o que o desafio pediu e a escolha de salvar indicadores em Parquet.
 
