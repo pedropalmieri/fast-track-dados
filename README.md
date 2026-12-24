@@ -14,6 +14,12 @@ Esta entrega evolui o projeto original do repositório para uma arquitetura anal
 - **Documentação completa de arquitetura (diagramas Mermaid, Star Schema e dicionário de camadas):** [docs/arquitetura/MEDALHAO_DATABRICKS.md](docs/arquitetura/MEDALHAO_DATABRICKS.md)
 - **Evidências reais do Workflow, idempotência (`MERGE`), Time Travel e AI/BI Dashboard:** [databricks/evidencias/README.md](databricks/evidencias/README.md)
 
+### Problema de negócio e APIs escolhidas
+
+O pipeline responde a **cinco perguntas analíticas** sobre a produção científica vinculada a instituições brasileiras: (1) evolução anual nacional vs. recorte coletado, (2) ranking anual e acumulado de instituições, (3) distribuição territorial por região/UF/município, (4) principais temas de pesquisa e acesso aberto, e (5) perfil de colaboração multi-institucional e interestadual.
+
+Para isso, integra duas APIs públicas acessíveis via **HTTPS (porta 443)**: **OpenAlex** (`/works`, `/works/{id}`, `/institutions` — estruturas aninhadas de autores/instituições, paginação por cursor e total nacional `meta.count`) e **IBGE Localidades** (`/municipios`, `/regioes` — hierarquia oficial de municípios, estados e regiões).
+
 ### Arquitetura Medalhão implementada no Unity Catalog (`workspace`)
 
 ```mermaid
@@ -24,6 +30,20 @@ flowchart LR
     SILVER -->|"Spark SQL"| GOLD["Gold (Delta + UC Comments)\nworkspace.ft_gold.*\n(Star Schema + 5 Data Marts)"]
     GOLD --> DASH["AI/BI Dashboard\n+ Delta Time Travel / OPTIMIZE / VACUUM"]
 ```
+
+### Modelo de dados da camada Gold (Star Schema + Data Marts)
+
+```mermaid
+erDiagram
+    dim_tempo ||--o{ fct_producao_cientifica : "year_key"
+    dim_instituicao ||--o{ fct_producao_cientifica : "institution_key"
+    dim_geografia ||--o{ fct_producao_cientifica : "geo_key"
+    dim_tema ||--o{ fct_producao_cientifica : "topic_key"
+```
+
+- **Dimensões:** `dim_tempo` (ano + `source_available_works`), `dim_instituicao` (instituições BR enriquecidas com IBGE), `dim_geografia` (município → UF → região IBGE) e `dim_tema` (tema principal e domínio).
+- **Fato:** `fct_producao_cientifica` no grão `(work_id, institution_key)` com citações, acesso aberto, flags de colaboração e `work_fractional_weight` (`1 / instituições no trabalho`) para contagens aditivas sem dupla contagem.
+- **Data Marts prontos para BI:** `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends` e `gold_collaboration_network` — todos com `COMMENT` nas tabelas e colunas no Unity Catalog.
 
 ### Notebooks, Workflow e Dashboard (organizados por camada)
 
