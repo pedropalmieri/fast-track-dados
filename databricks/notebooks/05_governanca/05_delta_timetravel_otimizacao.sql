@@ -29,6 +29,10 @@ DESCRIBE HISTORY ${catalog}.${silver_schema}.work_affiliations;
 
 -- COMMAND ----------
 
+DESCRIBE HISTORY ${catalog}.${gold_schema}.fct_producao_cientifica;
+
+-- COMMAND ----------
+
 DESCRIBE HISTORY ${catalog}.${gold_schema}.gold_annual_production;
 
 -- COMMAND ----------
@@ -66,6 +70,11 @@ FROM ${catalog}.${silver_schema}.works;
 -- Compacta pequenos arquivos e organiza a localidade de dados nas chaves de consulta frequente.
 OPTIMIZE ${catalog}.${silver_schema}.works ZORDER BY (year, work_id);
 OPTIMIZE ${catalog}.${silver_schema}.work_affiliations ZORDER BY (year, institution_id, state_code);
+OPTIMIZE ${catalog}.${gold_schema}.dim_tempo;
+OPTIMIZE ${catalog}.${gold_schema}.dim_geografia ZORDER BY (state_code, municipality_id);
+OPTIMIZE ${catalog}.${gold_schema}.dim_instituicao ZORDER BY (state_code, institution_key);
+OPTIMIZE ${catalog}.${gold_schema}.dim_tema;
+OPTIMIZE ${catalog}.${gold_schema}.fct_producao_cientifica ZORDER BY (year_key, institution_key, geo_key);
 OPTIMIZE ${catalog}.${gold_schema}.gold_annual_production;
 OPTIMIZE ${catalog}.${gold_schema}.gold_institution_ranking ZORDER BY (year, institution_id);
 OPTIMIZE ${catalog}.${gold_schema}.gold_geographic_distribution ZORDER BY (year, geo_level, state_code);
@@ -77,6 +86,11 @@ OPTIMIZE ${catalog}.${gold_schema}.gold_collaboration_network;
 -- Aplica limpeza segura respeitando a janela padrão de retenção de 7 dias (168 horas) para preservar Time Travel.
 VACUUM ${catalog}.${silver_schema}.works RETAIN 168 HOURS;
 VACUUM ${catalog}.${silver_schema}.work_affiliations RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.dim_tempo RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.dim_geografia RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.dim_instituicao RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.dim_tema RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.fct_producao_cientifica RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_annual_production RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_institution_ranking RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_geographic_distribution RETAIN 168 HOURS;
