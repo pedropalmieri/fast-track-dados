@@ -1,7 +1,12 @@
 {
   "name": "fast-track-dados-pipeline-medalhao",
-  "description": "Pipeline End-to-End Medalhão (Setup -> Ingestão APIs -> Bronze -> Silver MERGE -> Gold -> Governança Delta) no Databricks Free Edition Serverless.",
+  "description": "Pipeline End-to-End Medalhão com agendamento demonstrativo (pausado), detecção real de novos dados (If/Else) e atualização condicional da Gold no Databricks Free Edition Serverless.",
   "max_concurrent_runs": 1,
+  "schedule": {
+    "quartz_cron_expression": "0 0 6 * * ?",
+    "timezone_id": "America/Sao_Paulo",
+    "pause_status": "PAUSED"
+  },
   "parameters": [
     { "name": "catalog", "default": "workspace" },
     { "name": "raw_schema", "default": "ft_raw" },
@@ -14,7 +19,8 @@
     { "name": "per_page", "default": "100" },
     { "name": "interval", "default": "1.0" },
     { "name": "extract_date", "default": "" },
-    { "name": "load_mode", "default": "append" }
+    { "name": "load_mode", "default": "append" },
+    { "name": "force_gold", "default": "false" }
   ],
   "tasks": [
     {
@@ -73,7 +79,7 @@
     },
     {
       "task_key": "bronze_para_silver",
-      "description": "Limpa, tipa, desaninha, valida qualidade e executa upsert idempotente (MERGE INTO) na camada Silver.",
+      "description": "Limpa, tipa, desaninha, aplica MERGE INTO com detecção real de mudanças e grava o log de execução.",
       "depends_on": [
         { "task_key": "landing_para_bronze" }
       ],
@@ -83,15 +89,29 @@
         "base_parameters": {
           "catalog": "{{job.parameters.catalog}}",
           "bronze_schema": "{{job.parameters.bronze_schema}}",
-          "silver_schema": "{{job.parameters.silver_schema}}"
+          "silver_schema": "{{job.parameters.silver_schema}}",
+          "gold_schema": "{{job.parameters.gold_schema}}",
+          "force_gold": "{{job.parameters.force_gold}}"
         }
       }
     },
     {
-      "task_key": "silver_para_gold",
-      "description": "Cria tabelas analíticas na Gold respondendo às 5 perguntas de negócio e documenta tabelas/colunas no UC.",
+      "task_key": "verificar_novos_dados",
+      "description": "Avalia se houve dados novos ou alterados na Silver; só dispara Gold e Governança quando houver mudanças.",
       "depends_on": [
         { "task_key": "bronze_para_silver" }
+      ],
+      "condition_task": {
+        "op": "EQUAL_TO",
+        "left": "{{tasks.bronze_para_silver.values.has_changes}}",
+        "right": "true"
+      }
+    },
+    {
+      "task_key": "silver_para_gold",
+      "description": "Atualiza Star Schema e Data Marts na Gold quando a verificação encontra novos dados ou alterações.",
+      "depends_on": [
+        { "task_key": "verificar_novos_dados", "outcome": "true" }
       ],
       "notebook_task": {
         "notebook_path": "{{WORKSPACE_ROOT}}/databricks/notebooks/04_gold/04_silver_para_gold",

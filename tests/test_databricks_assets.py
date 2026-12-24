@@ -20,10 +20,12 @@ class DatabricksAssetsTests(unittest.TestCase):
                 "ingestao_apis_landing",
                 "landing_para_bronze",
                 "bronze_para_silver",
+                "verificar_novos_dados",
                 "silver_para_gold",
                 "governanca_delta",
             ],
         )
+        self.assertEqual(spec["schedule"]["pause_status"], "PAUSED")
 
         # Verifica que todos os notebooks referenciados existem no repositório e têm cabeçalho Databricks.
         seen = set()
@@ -31,6 +33,9 @@ class DatabricksAssetsTests(unittest.TestCase):
             for dep in task.get("depends_on", []):
                 self.assertIn(dep["task_key"], seen, "Dependência fora de ordem topológica")
             seen.add(task["task_key"])
+
+            if "condition_task" in task:
+                continue
 
             rel_nb = task["notebook_task"]["notebook_path"].replace("{{WORKSPACE_ROOT}}/", "")
             matches = [ROOT / f"{rel_nb}.py", ROOT / f"{rel_nb}.sql"]
@@ -77,6 +82,8 @@ class DatabricksAssetsTests(unittest.TestCase):
     def test_workflow_parameters_match_notebook_widgets(self):
         spec = json.loads((ROOT / "databricks/workflows/pipeline_medalhao_job.json").read_text(encoding="utf-8"))
         for task in spec["tasks"]:
+            if "notebook_task" not in task:
+                continue
             rel_nb = task["notebook_task"]["notebook_path"].replace("{{WORKSPACE_ROOT}}/", "")
             nb_path = next(p for p in (ROOT / f"{rel_nb}.py", ROOT / f"{rel_nb}.sql") if p.exists())
             content = nb_path.read_text(encoding="utf-8")
