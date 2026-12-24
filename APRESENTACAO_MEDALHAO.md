@@ -4,7 +4,7 @@
 **Projeto:** Produção Científica Brasileira (OpenAlex + IBGE)  
 **Ambiente:** Databricks Free Edition (Serverless, Unity Catalog, Delta Lake, Workflows e AI/BI Dashboard)
 
-Este documento mostra, **de ponta a ponta e parte por parte**, como o projeto ficou, como cada camada funciona, **como executar** (no Databricks ou pelo terminal) e **como validar cada etapa individualmente**.
+Aqui eu resumi, **de ponta a ponta e parte por parte**, como organizei o projeto, como cada camada funciona, **como executar** (no Databricks ou pelo terminal) e **como validar cada etapa**.
 
 ---
 

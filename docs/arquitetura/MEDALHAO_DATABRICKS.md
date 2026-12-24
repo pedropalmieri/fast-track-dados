@@ -4,7 +4,7 @@
 **Ambiente alvo:** Databricks Free Edition (Computação Serverless + Unity Catalog + Delta Lake + Workflows + AI/BI Dashboard)  
 **Stack:** Python, PySpark & Spark SQL
 
-Este documento detalha o desenho técnico completo da evolução do projeto [`fast-track-dados`](../../README.md) para um pipeline end-to-end nativo no Databricks, estruturado em **Arquitetura Medalhão** com modelagem dimensional (**Star Schema**), carga incremental idempotente (`MERGE INTO`), governança Delta Lake e orquestração via **Databricks Workflows**.
+Neste documento eu registro o desenho técnico da evolução do meu projeto [`fast-track-dados`](../../README.md) para um pipeline end-to-end no Databricks, com **Arquitetura Medalhão**, **Star Schema**, carga incremental idempotente (`MERGE INTO`), governança Delta Lake e orquestração via **Databricks Workflows**.
 
 ---
 
@@ -184,7 +184,7 @@ erDiagram
 - **Grão:** 1 linha = 1 vínculo único `(work_id, institution_id)` com instituição brasileira.
 - **Prevenção de dupla contagem:** um mesmo trabalho científico em coautoria entre 3 universidades brasileiras gera 3 linhas na `fct_producao_cientifica`. Por isso:
   - Para totais de citações ou contagem de artigos do recorte, os marts `gold_annual_production`, `gold_topic_trends` e `gold_collaboration_network` **deduplicam por `work_id`** antes de agregar.
-  - Em `gold_institution_ranking`, disponibilizamos tanto `works_count` (contagem integral de vínculos distintos) quanto `fractional_works_count` (`SUM(work_fractional_weight)`), permitindo análises aditivas sem dupla contagem.
+  - Em `gold_institution_ranking`, disponibilizei tanto `works_count` (contagem integral de vínculos distintos) quanto `fractional_works_count` (`SUM(work_fractional_weight)`), para conseguir fazer somas aditivas sem dupla contagem.
   - Em `gold_annual_production`, `source_available_works` vem exclusivamente de `meta.count` (total nacional indexado), mantendo separação explícita em relação a `collected_works` (recorte coletado).
 
 ---
