@@ -1,0 +1,80 @@
+[
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:19:44.590Z",
+    "stage": "silver",
+    "step_name": "merge_and_quality",
+    "status": "SUCCESS",
+    "records_in": "300",
+    "records_out": "300",
+    "records_rejected": "0",
+    "duration_ms": "40670",
+    "error_type": null,
+    "message": "Silver aprovada: works=300 (+0/~0), affiliations=562, geo_unmatched=0.0%."
+  },
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:18:54.527Z",
+    "stage": "bronze",
+    "step_name": "load_coverage_manifest",
+    "status": "SUCCESS",
+    "records_in": "3",
+    "records_out": "3",
+    "records_rejected": "0",
+    "duration_ms": "3130",
+    "error_type": null,
+    "message": "workspace.ft_bronze.coverage_manifest: +3 registros gravados (total acumulado: 12)."
+  },
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:18:49.068Z",
+    "stage": "bronze",
+    "step_name": "load_municipalities",
+    "status": "SUCCESS",
+    "records_in": "5571",
+    "records_out": "5571",
+    "records_rejected": "0",
+    "duration_ms": "3360",
+    "error_type": null,
+    "message": "workspace.ft_bronze.municipalities: +5571 registros gravados (total acumulado: 22284)."
+  },
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:18:43.442Z",
+    "stage": "bronze",
+    "step_name": "load_institutions",
+    "status": "SUCCESS",
+    "records_in": "212",
+    "records_out": "212",
+    "records_rejected": "0",
+    "duration_ms": "2774",
+    "error_type": null,
+    "message": "workspace.ft_bronze.institutions: +212 registros gravados (total acumulado: 848)."
+  },
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:18:38.680Z",
+    "stage": "bronze",
+    "step_name": "load_works",
+    "status": "SUCCESS",
+    "records_in": "300",
+    "records_out": "300",
+    "records_rejected": "0",
+    "duration_ms": "5536",
+    "error_type": null,
+    "message": "workspace.ft_bronze.works: +300 registros gravados (total acumulado: 1200)."
+  },
+  {
+    "run_id": "646014e28a45",
+    "logged_at_utc": "2026-12-24T16:18:18.781Z",
+    "stage": "ingestao",
+    "step_name": "collect_to_landing",
+    "status": "SUCCESS",
+    "records_in": null,
+    "records_out": "6086",
+    "records_rejected": null,
+    "duration_ms": "22375",
+    "error_type": null,
+    "message": "Extração concluída: works=300, institutions=212, municipalities=5571, expanded_authorships=7."
+  }
+]

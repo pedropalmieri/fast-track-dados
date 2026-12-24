@@ -1,5 +1,19 @@
 [
   {
+    "run_id": "646014e28a45",
+    "executed_at_utc": "2026-12-24T16:19:47.197Z",
+    "extract_date": "2026-12-24",
+    "latest_publication_date": "2025-01-01",
+    "status": "NO_CHANGES",
+    "new_works_inserted": "0",
+    "works_updated": "0",
+    "affiliations_changed": "0",
+    "coverage_changed": "0",
+    "total_silver_works": "300",
+    "gold_refreshed": "false",
+    "message": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
+  },
+  {
     "run_id": "016fbb047ab3",
     "executed_at_utc": "2026-12-24T15:01:03.174Z",
     "extract_date": "2026-12-24",

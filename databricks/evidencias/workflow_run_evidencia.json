@@ -1,15 +1,15 @@
 {
   "job_id": 593704773841371,
   "job_name": "fast-track-dados-pipeline-medalhao",
-  "run_id": 176771330083717,
+  "run_id": 32764992518544,
   "state": {
     "life_cycle_state": "TERMINATED",
     "result_state": "SUCCESS",
     "state_message": "",
     "user_cancelled_or_timedout": false
   },
-  "start_time": 1798124328900,
-  "end_time": 1798124469393,
+  "start_time": 1798129042496,
+  "end_time": 1798129194197,
   "tasks": [
     {
       "task_key": "landing_para_bronze",
@@ -24,7 +24,7 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 27000
+      "execution_duration": 29000
     },
     {
       "task_key": "verificar_novos_dados",
@@ -65,7 +65,7 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 52000
+      "execution_duration": 51000
     },
     {
       "task_key": "ingestao_apis_landing",
@@ -80,7 +80,7 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 30000
+      "execution_duration": 41000
     },
     {
       "task_key": "silver_para_gold",

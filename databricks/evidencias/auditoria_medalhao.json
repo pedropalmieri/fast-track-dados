@@ -2,19 +2,19 @@
   "bronze_counts": [
     {
       "tabela": "coverage_manifest",
-      "linhas": "9"
+      "linhas": "12"
     },
     {
       "tabela": "institutions",
-      "linhas": "636"
+      "linhas": "848"
     },
     {
       "tabela": "municipalities",
-      "linhas": "16713"
+      "linhas": "22284"
     },
     {
       "tabela": "works",
-      "linhas": "900"
+      "linhas": "1200"
     }
   ],
   "silver_counts": [
@@ -78,7 +78,11 @@
     },
     {
       "tabela": "gold_pipeline_execution_log",
-      "linhas": "1"
+      "linhas": "2"
+    },
+    {
+      "tabela": "gold_pipeline_step_log",
+      "linhas": "6"
     },
     {
       "tabela": "gold_regional_drivers",
@@ -174,6 +178,11 @@
       "version": "7",
       "operation": "MERGE",
       "timestamp": "2026-12-24T15:00:28.788Z"
+    },
+    {
+      "version": "8",
+      "operation": "MERGE",
+      "timestamp": "2026-12-24T16:19:12.174Z"
     }
   ],
   "silver_works_timetravel": [
@@ -195,11 +204,25 @@
   ],
   "gold_uc_comments": [
     {
-      "tabelas_gold_comentadas": "12",
+      "tabelas_gold_comentadas": "13",
       "colunas_gold_comentadas": "53"
     }
   ],
   "pipeline_execution_log": [
+    {
+      "run_id": "646014e28a45",
+      "executed_at_utc": "2026-12-24T16:19:47.197Z",
+      "extract_date": "2026-12-24",
+      "latest_publication_date": "2025-01-01",
+      "status": "NO_CHANGES",
+      "new_works_inserted": "0",
+      "works_updated": "0",
+      "affiliations_changed": "0",
+      "coverage_changed": "0",
+      "total_silver_works": "300",
+      "gold_refreshed": "false",
+      "message": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
+    },
     {
       "run_id": "016fbb047ab3",
       "executed_at_utc": "2026-12-24T15:01:03.174Z",
@@ -215,12 +238,92 @@
       "message": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
     }
   ],
+  "pipeline_step_log": [
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:19:44.590Z",
+      "stage": "silver",
+      "step_name": "merge_and_quality",
+      "status": "SUCCESS",
+      "records_in": "300",
+      "records_out": "300",
+      "records_rejected": "0",
+      "duration_ms": "40670",
+      "error_type": null,
+      "message": "Silver aprovada: works=300 (+0/~0), affiliations=562, geo_unmatched=0.0%."
+    },
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:18:54.527Z",
+      "stage": "bronze",
+      "step_name": "load_coverage_manifest",
+      "status": "SUCCESS",
+      "records_in": "3",
+      "records_out": "3",
+      "records_rejected": "0",
+      "duration_ms": "3130",
+      "error_type": null,
+      "message": "workspace.ft_bronze.coverage_manifest: +3 registros gravados (total acumulado: 12)."
+    },
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:18:49.068Z",
+      "stage": "bronze",
+      "step_name": "load_municipalities",
+      "status": "SUCCESS",
+      "records_in": "5571",
+      "records_out": "5571",
+      "records_rejected": "0",
+      "duration_ms": "3360",
+      "error_type": null,
+      "message": "workspace.ft_bronze.municipalities: +5571 registros gravados (total acumulado: 22284)."
+    },
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:18:43.442Z",
+      "stage": "bronze",
+      "step_name": "load_institutions",
+      "status": "SUCCESS",
+      "records_in": "212",
+      "records_out": "212",
+      "records_rejected": "0",
+      "duration_ms": "2774",
+      "error_type": null,
+      "message": "workspace.ft_bronze.institutions: +212 registros gravados (total acumulado: 848)."
+    },
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:18:38.680Z",
+      "stage": "bronze",
+      "step_name": "load_works",
+      "status": "SUCCESS",
+      "records_in": "300",
+      "records_out": "300",
+      "records_rejected": "0",
+      "duration_ms": "5536",
+      "error_type": null,
+      "message": "workspace.ft_bronze.works: +300 registros gravados (total acumulado: 1200)."
+    },
+    {
+      "run_id": "646014e28a45",
+      "logged_at_utc": "2026-12-24T16:18:18.781Z",
+      "stage": "ingestao",
+      "step_name": "collect_to_landing",
+      "status": "SUCCESS",
+      "records_in": null,
+      "records_out": "6086",
+      "records_rejected": null,
+      "duration_ms": "22375",
+      "error_type": null,
+      "message": "Extração concluída: works=300, institutions=212, municipalities=5571, expanded_authorships=7."
+    }
+  ],
   "landing_works_root": [
     {
       "path": "/Volumes/workspace/ft_raw/landing/works/year=2026/",
       "name": "year=2026/",
       "size": "0",
-      "modification_time": "1798124525198"
+      "modification_time": "1798129255453"
     }
   ]
 }

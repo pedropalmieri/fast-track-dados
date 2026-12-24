@@ -29,29 +29,33 @@
       "works": [
         "works_016fbb047ab3.json",
         "works_346587bc5cd9.json",
+        "works_646014e28a45.json",
         "works_d48d3d8ac374.json"
       ],
       "institutions": [
         "institutions_016fbb047ab3.json",
         "institutions_346587bc5cd9.json",
+        "institutions_646014e28a45.json",
         "institutions_d48d3d8ac374.json"
       ],
       "municipalities": [
         "municipalities_016fbb047ab3.json",
         "municipalities_346587bc5cd9.json",
+        "municipalities_646014e28a45.json",
         "municipalities_d48d3d8ac374.json"
       ],
       "coverage_manifest": [
         "coverage_manifest_016fbb047ab3.json",
         "coverage_manifest_346587bc5cd9.json",
+        "coverage_manifest_646014e28a45.json",
         "coverage_manifest_d48d3d8ac374.json"
       ]
     },
     "bronze_works_audit": {
-      "total_rows": "900",
-      "distinct_runs": "3",
+      "total_rows": "1200",
+      "distinct_runs": "4",
       "missing_audit_cols": "0",
-      "rows_with_nested_authorships": "900"
+      "rows_with_nested_authorships": "1200"
     },
     "silver_integrity": {
       "works_rows": "300",
@@ -76,6 +80,11 @@
         "version": "7",
         "operation": "MERGE",
         "operationMetrics": "{\"numTargetRowsCopied\":\"0\",\"numTargetRowsDeleted\":\"0\",\"numTargetFilesAdded\":\"0\",\"numTargetBytesAdded\":\"0\",\"numTargetBytesRemoved\":\"0\",\"numTargetDeletionVectorsAdded\":\"0\",\"numTargetRowsMatchedUpdated\":\"0\",\"executionTimeMs\":\"5503\",\"materializeSourceTimeMs\":\"1160\",\"numTargetRowsInserted\":\"0\",\"numTargetRowsMatchedDeleted\":\"0\",\"numTargetDeletionVectorsUpdated\":\"0\",\"scanTimeMs\":\"2288\",\"numTargetRowsUpdated\":\"0\",\"numOutputRows\":\"0\",\"numTargetDeletionVectorsRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceUpdated\":\"0\",\"numTargetChangeFilesAdded\":\"0\",\"numSourceRows\":\"300\",\"numTargetFilesRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceDeleted\":\"0\",\"rewriteTimeMs\":\"1912\"}"
+      },
+      {
+        "version": "8",
+        "operation": "MERGE",
+        "operationMetrics": "{\"numTargetRowsCopied\":\"0\",\"numTargetRowsDeleted\":\"0\",\"numTargetFilesAdded\":\"0\",\"numTargetBytesAdded\":\"0\",\"numTargetBytesRemoved\":\"0\",\"numTargetDeletionVectorsAdded\":\"0\",\"numTargetRowsMatchedUpdated\":\"0\",\"executionTimeMs\":\"4956\",\"materializeSourceTimeMs\":\"880\",\"numTargetRowsInserted\":\"0\",\"numTargetRowsMatchedDeleted\":\"0\",\"numTargetDeletionVectorsUpdated\":\"0\",\"scanTimeMs\":\"2205\",\"numTargetRowsUpdated\":\"0\",\"numOutputRows\":\"0\",\"numTargetDeletionVectorsRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceUpdated\":\"0\",\"numTargetChangeFilesAdded\":\"0\",\"numSourceRows\":\"300\",\"numTargetFilesRemoved\":\"0\",\"numTargetRowsNotMatchedBySourceDeleted\":\"0\",\"rewriteTimeMs\":\"1754\"}"
       }
     ],
     "gold_star_schema_integrity": {
@@ -284,7 +293,7 @@
         "rows": 1,
         "sample": [
           {
-            "ultima_execucao_brt": "24/12/2026 12:01",
+            "ultima_execucao_brt": "24/12/2026 13:19",
             "data_mais_recente_dados": "01/01/2025",
             "status": "NO_CHANGES",
             "message": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
@@ -292,8 +301,17 @@
         ]
       },
       "ds_pipeline_log": {
-        "rows": 1,
+        "rows": 2,
         "sample": [
+          {
+            "executado_em_brt": "24/12/2026 13:19",
+            "data_mais_recente": "01/01/2025",
+            "status": "NO_CHANGES",
+            "novos": "0",
+            "atualizados": "0",
+            "total_preservado": "300",
+            "resumo": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
+          },
           {
             "executado_em_brt": "24/12/2026 12:01",
             "data_mais_recente": "01/01/2025",
