@@ -21,6 +21,7 @@ dbutils.widgets.dropdown("force_gold", "false", ["false", "true"], "Forçar atua
 
 import json
 import sys
+import time
 from pathlib import Path
 from pyspark.sql import Window, functions as F
 
@@ -33,6 +34,12 @@ if str(repo_root) not in sys.path:
     sys.path.insert(0, str(repo_root))
 
 from src.databricks_utils import resolve_task_param, validate_identifier
+from src.pipeline_logging import (
+    DataQualityGuardrailError,
+    PipelineLogger,
+    check_rejection_threshold,
+    record_step_log,
+)
 
 catalog = validate_identifier(dbutils.widgets.get("catalog"), "catálogo")
 bronze_schema = validate_identifier(dbutils.widgets.get("bronze_schema"), "esquema Bronze")
@@ -40,6 +47,8 @@ silver_schema = validate_identifier(dbutils.widgets.get("silver_schema"), "esque
 gold_schema = validate_identifier(dbutils.widgets.get("gold_schema"), "esquema Gold")
 run_id = resolve_task_param(dbutils, "run_id", "landing_para_bronze", "run_id", "")
 force_gold = dbutils.widgets.get("force_gold").strip().lower() == "true"
+log = PipelineLogger("silver", run_id or "manual")
+silver_started = time.monotonic()
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{silver_schema}")
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{gold_schema}")
@@ -115,6 +124,16 @@ stg_works = (
 )
 
 stg_works.createOrReplaceTempView("stg_silver_works")
+works_in_count = bronze_works.count()
+works_stg_count = stg_works.count()
+works_guardrail = check_rejection_threshold("works", works_in_count, works_stg_count, max_rejection_ratio=0.20)
+log.emit(
+    "guardrail_works",
+    "WARNING" if works_guardrail["records_rejected"] > 0 else "SUCCESS",
+    f"Triagem de works: {works_stg_count}/{works_in_count} válidos ({works_guardrail['records_rejected']} descartados).",
+    level="WARNING" if works_guardrail["records_rejected"] > 0 else "INFO",
+    metrics=works_guardrail,
+)
 
 spark.sql(f"""
 CREATE TABLE IF NOT EXISTS {catalog}.{silver_schema}.works (
@@ -475,11 +494,71 @@ silver_counts = {
 }
 
 failed = {name: val for name, val in checks.items() if val != 0}
-result_payload = {"status": "passed" if not failed else "failed", "counts": silver_counts, "checks": checks}
+
+# Guardrail de conciliação geográfica IBGE: alerto acima de 10% sem município e bloqueio acima de 50%.
+geo_stats = spark.sql(f"""
+    SELECT
+        count(*) AS total_aff,
+        count_if(municipality_id IS NULL) AS unmatched_aff
+    FROM {catalog}.{silver_schema}.work_affiliations
+""").first()
+geo_unmatched_ratio = (geo_stats["unmatched_aff"] / geo_stats["total_aff"]) if geo_stats["total_aff"] else 1.0
+if geo_unmatched_ratio > 0.50:
+    failed["geo_unmatched_ratio_gt_50pct"] = round(geo_unmatched_ratio, 4)
+elif geo_unmatched_ratio > 0.10:
+    log.emit(
+        "guardrail_ibge_geo",
+        "WARNING",
+        f"Taxa de vínculos sem município IBGE elevada ({geo_unmatched_ratio:.1%}).",
+        level="WARNING",
+        metrics={"unmatched_aff": geo_stats["unmatched_aff"], "total_aff": geo_stats["total_aff"]},
+    )
+
+result_payload = {
+    "status": "passed" if not failed else "failed",
+    "counts": silver_counts,
+    "checks": checks,
+    "works_guardrail": works_guardrail,
+    "geo_unmatched_ratio": round(geo_unmatched_ratio, 4),
+}
 print(json.dumps(result_payload, ensure_ascii=False, indent=2))
 
 if failed:
-    raise RuntimeError(f"Auditoria da camada Silver reprovada: {failed}")
+    elapsed_ms = int((time.monotonic() - silver_started) * 1000)
+    record_step_log(
+        spark,
+        catalog,
+        gold_schema,
+        run_id=run_id or "manual",
+        stage="silver",
+        step_name="quality_guardrails",
+        status="FAILED",
+        records_in=works_in_count,
+        records_out=works_stg_count,
+        records_rejected=works_guardrail["records_rejected"],
+        duration_ms=elapsed_ms,
+        error_type="DataQualityGuardrailError",
+        message=f"Auditoria da Silver bloqueou a atualização da Gold: {failed}",
+    )
+    raise DataQualityGuardrailError(f"Auditoria da camada Silver reprovada: {failed}")
+
+record_step_log(
+    spark,
+    catalog,
+    gold_schema,
+    run_id=run_id or "manual",
+    stage="silver",
+    step_name="merge_and_quality",
+    status="SUCCESS",
+    records_in=works_in_count,
+    records_out=silver_counts["works"],
+    records_rejected=works_guardrail["records_rejected"],
+    duration_ms=int((time.monotonic() - silver_started) * 1000),
+    message=(
+        f"Silver aprovada: works={silver_counts['works']} (+{works_inserted}/~{works_updated}), "
+        f"affiliations={silver_counts['work_affiliations']}, geo_unmatched={geo_unmatched_ratio:.1%}."
+    ),
+)
 
 # COMMAND ----------
 

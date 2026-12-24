@@ -77,6 +77,7 @@ def main() -> int:
             UNION ALL SELECT 'gold_collaboration_network', count(*) FROM {c}.ft_gold.gold_collaboration_network
             UNION ALL SELECT 'gold_regional_drivers', count(*) FROM {c}.ft_gold.gold_regional_drivers
             UNION ALL SELECT 'gold_pipeline_execution_log', count(*) FROM {c}.ft_gold.gold_pipeline_execution_log
+            UNION ALL SELECT 'gold_pipeline_step_log', count(*) FROM {c}.ft_gold.gold_pipeline_step_log
             ORDER BY tabela
         """,
         "gold_annual_production": f"""
@@ -124,6 +125,13 @@ def main() -> int:
             ORDER BY executed_at_utc DESC
             LIMIT 20
         """,
+        "pipeline_step_log": f"""
+            SELECT run_id, logged_at_utc, stage, step_name, status,
+                   records_in, records_out, records_rejected, duration_ms, error_type, message
+            FROM {c}.ft_gold.gold_pipeline_step_log
+            ORDER BY logged_at_utc DESC
+            LIMIT 50
+        """,
     }
 
     evidence = {key: run_sql(args.profile, warehouse_id, sql) for key, sql in queries.items()}
@@ -147,8 +155,13 @@ def main() -> int:
         json.dumps(evidence.get("pipeline_execution_log", []), ensure_ascii=False, indent=2) + "\n",
         encoding="utf-8",
     )
+    step_log_file = EVIDENCE_DIR / "logs_etapas_pipeline.json"
+    step_log_file.write_text(
+        json.dumps(evidence.get("pipeline_step_log", []), ensure_ascii=False, indent=2) + "\n",
+        encoding="utf-8",
+    )
     print(json.dumps(evidence, ensure_ascii=False, indent=2))
-    print(f"[Evidência] Salva em {out_file} e {log_file}")
+    print(f"[Evidência] Salva em {out_file}, {log_file} e {step_log_file}")
     return 0
 
 

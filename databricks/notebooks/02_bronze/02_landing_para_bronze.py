@@ -15,6 +15,7 @@
 dbutils.widgets.text("catalog", "workspace", "Catálogo Unity Catalog")
 dbutils.widgets.text("raw_schema", "ft_raw", "Esquema Landing/Raw")
 dbutils.widgets.text("bronze_schema", "ft_bronze", "Esquema Bronze")
+dbutils.widgets.text("gold_schema", "ft_gold", "Esquema Gold (onde gravo os logs por etapa)")
 dbutils.widgets.text("extract_date", "", "Data de extração YYYY-MM-DD (vazio = task anterior ou hoje UTC)")
 dbutils.widgets.text("run_id", "", "ID da execução (vazio = task anterior ou todos os arquivos do dia)")
 dbutils.widgets.dropdown("load_mode", "append", ["append", "overwrite"], "Modo de escrita na Bronze")
@@ -23,6 +24,7 @@ dbutils.widgets.dropdown("load_mode", "append", ["append", "overwrite"], "Modo d
 
 import json
 import sys
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 from pyspark.sql import functions as F
@@ -50,10 +52,12 @@ from src.databricks_utils import (
     resolve_task_param,
     validate_identifier,
 )
+from src.pipeline_logging import DataQualityGuardrailError, PipelineLogger, record_step_log
 
 catalog = validate_identifier(dbutils.widgets.get("catalog"), "catálogo")
 raw_schema = validate_identifier(dbutils.widgets.get("raw_schema"), "esquema Landing/Raw")
 bronze_schema = validate_identifier(dbutils.widgets.get("bronze_schema"), "esquema Bronze")
+gold_schema = validate_identifier(dbutils.widgets.get("gold_schema"), "esquema Gold")
 load_mode = dbutils.widgets.get("load_mode").strip()
 if load_mode not in {"append", "overwrite"}:
     raise ValueError(f"load_mode inválido: {load_mode!r}. Use 'append' ou 'overwrite'.")
@@ -198,41 +202,83 @@ ENTITY_SCHEMAS = {
 
 # COMMAND ----------
 
-# Carrego cada entidade do Volume para a respectiva tabela Delta na Bronze.
+# Carrego cada entidade do Volume para a respectiva tabela Delta na Bronze com guardrail de volume.
 bronze_counts = {}
+log = PipelineLogger("bronze", run_id)
+MIN_EXPECTED_ROWS = {"works": 1, "institutions": 1, "municipalities": 5500, "coverage_manifest": 1}
 
 for entity, schema in ENTITY_SCHEMAS.items():
+    started = time.monotonic()
     if run_id != "manual":
         source_path = f"{landing_root}/{entity}/{partition_suffix}/{entity}_{run_id}.json"
     else:
         source_path = f"{landing_root}/{entity}/{partition_suffix}/*.json"
 
-    raw_df = (
-        spark.read
-        .option("multiLine", "true")
-        .schema(schema)
-        .json(source_path)
-    )
+    try:
+        with log.step(f"load_bronze_{entity}", f"Lendo {source_path} para a camada Bronze.") as m:
+            raw_df = (
+                spark.read
+                .option("multiLine", "true")
+                .schema(schema)
+                .json(source_path)
+            )
+            loaded_rows = raw_df.count()
+            min_rows = MIN_EXPECTED_ROWS[entity]
+            if loaded_rows < min_rows:
+                raise DataQualityGuardrailError(
+                    f"Arquivo da entidade {entity} abaixo do mínimo esperado ({loaded_rows} < {min_rows})."
+                )
 
-    # Uso _metadata.file_path (padrão do Unity Catalog) para registrar o arquivo exato de origem.
-    bronze_df = raw_df.select(
-        "*",
-        F.current_timestamp().alias("_ingested_at"),
-        F.col("_metadata.file_path").alias("_source_file"),
-        F.lit(extract_dt.isoformat()).cast("date").alias("_extract_date"),
-        F.lit(run_id).alias("_run_id"),
-    )
+            # Uso _metadata.file_path (padrão do Unity Catalog) para registrar o arquivo exato de origem.
+            bronze_df = raw_df.select(
+                "*",
+                F.current_timestamp().alias("_ingested_at"),
+                F.col("_metadata.file_path").alias("_source_file"),
+                F.lit(extract_dt.isoformat()).cast("date").alias("_extract_date"),
+                F.lit(run_id).alias("_run_id"),
+            )
 
-    target_table = f"{catalog}.{bronze_schema}.{entity}"
-    writer = bronze_df.write.format("delta").mode(load_mode)
-    if load_mode == "overwrite":
-        writer = writer.option("overwriteSchema", "true")
-    writer.saveAsTable(target_table)
+            target_table = f"{catalog}.{bronze_schema}.{entity}"
+            writer = bronze_df.write.format("delta").mode(load_mode)
+            if load_mode == "overwrite":
+                writer = writer.option("overwriteSchema", "true")
+            writer.saveAsTable(target_table)
 
-    loaded_rows = bronze_df.count()
-    total_rows = spark.table(target_table).count()
-    bronze_counts[entity] = {"loaded_rows": loaded_rows, "total_rows": total_rows}
-    print(f"[Bronze] {target_table}: +{loaded_rows} registros (total acumulado: {total_rows})")
+            total_rows = spark.table(target_table).count()
+            bronze_counts[entity] = {"loaded_rows": loaded_rows, "total_rows": total_rows}
+            m["loaded_rows"] = loaded_rows
+            m["total_rows"] = total_rows
+
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        record_step_log(
+            spark,
+            catalog,
+            gold_schema,
+            run_id=run_id,
+            stage="bronze",
+            step_name=f"load_{entity}",
+            status="SUCCESS",
+            records_in=loaded_rows,
+            records_out=loaded_rows,
+            records_rejected=0,
+            duration_ms=elapsed_ms,
+            message=f"{target_table}: +{loaded_rows} registros gravados (total acumulado: {total_rows}).",
+        )
+    except Exception as exc:
+        elapsed_ms = int((time.monotonic() - started) * 1000)
+        record_step_log(
+            spark,
+            catalog,
+            gold_schema,
+            run_id=run_id,
+            stage="bronze",
+            step_name=f"load_{entity}",
+            status="FAILED",
+            duration_ms=elapsed_ms,
+            error_type=type(exc).__name__,
+            message=f"Falha ao carregar {entity} da Landing para Bronze: {exc}",
+        )
+        raise
 
 # COMMAND ----------
 
