@@ -54,6 +54,15 @@ FROM ${catalog}.${silver_schema}.works VERSION AS OF 0
 UNION ALL
 
 SELECT
+    'versao_1_primeiro_merge' AS snapshot,
+    count(*) AS total_trabalhos,
+    coalesce(sum(citations), 0) AS total_citacoes,
+    max(updated_at) AS ultima_atualizacao
+FROM ${catalog}.${silver_schema}.works VERSION AS OF 1
+
+UNION ALL
+
+SELECT
     'versao_atual' AS snapshot,
     count(*) AS total_trabalhos,
     coalesce(sum(citations), 0) AS total_citacoes,
