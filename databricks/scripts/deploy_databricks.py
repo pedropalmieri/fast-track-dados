@@ -116,20 +116,77 @@ def run_workflow_and_wait(profile: str, job_id: int, timeout_seconds: int = 900)
         time.sleep(10)
 
 
+def resolve_warehouse_id(profile: str) -> str:
+    env_id = os.getenv("DATABRICKS_WAREHOUSE_ID", "").strip()
+    if env_id:
+        return env_id
+    warehouses = run_cli(profile, "warehouses", "list")
+    if isinstance(warehouses, dict):
+        warehouses = warehouses.get("warehouses", [])
+    if len(warehouses) != 1:
+        raise ValueError("Defina DATABRICKS_WAREHOUSE_ID quando houver mais de um warehouse.")
+    return warehouses[0]["id"]
+
+
 def deploy_dashboard(profile: str, workspace_root: str) -> dict:
-    target = f"{workspace_root}/databricks/dashboard/producao_cientifica_br.lvdash.json"
-    parent = target.rsplit("/", 1)[0]
-    run_cli(profile, "workspace", "mkdirs", parent, parse_json=False)
-    content_b64 = base64.b64encode(DASHBOARD_FILE.read_bytes()).decode("ascii")
-    payload = {
-        "path": target,
-        "format": "AUTO",
-        "overwrite": True,
-        "content": content_b64,
-    }
-    run_cli(profile, "api", "post", "/api/2.0/workspace/import", "--json", json.dumps(payload))
-    print(f"[Dashboard] Importado em {target}")
-    return {"dashboard_path": target}
+    """Cria ou atualiza o AI/BI Dashboard nativo via Lakeview API e o publica no SQL Warehouse."""
+    parent_path = f"{workspace_root}/databricks/dashboard"
+    run_cli(profile, "workspace", "mkdirs", parent_path, parse_json=False)
+    warehouse_id = resolve_warehouse_id(profile)
+    display_name = "Producao Cientifica Brasileira - Gold (Medalhao)"
+    serialized = DASHBOARD_FILE.read_text(encoding="utf-8")
+
+    listed = run_cli(profile, "api", "get", "/api/2.0/lakeview/dashboards")
+    existing = listed.get("dashboards", []) if isinstance(listed, dict) else []
+    matched = [
+        d for d in existing
+        if d.get("display_name") == display_name and d.get("lifecycle_state") != "TRASHED"
+    ]
+
+    if matched:
+        dashboard_id = matched[0]["dashboard_id"]
+        patch_payload = {
+            "display_name": display_name,
+            "warehouse_id": warehouse_id,
+            "serialized_dashboard": serialized,
+        }
+        run_cli(
+            profile,
+            "api",
+            "patch",
+            f"/api/2.0/lakeview/dashboards/{dashboard_id}",
+            "--json",
+            json.dumps(patch_payload),
+        )
+        print(f"[Dashboard] Atualizado lakeview dashboard_id={dashboard_id}")
+    else:
+        create_payload = {
+            "display_name": display_name,
+            "parent_path": parent_path,
+            "warehouse_id": warehouse_id,
+            "serialized_dashboard": serialized,
+        }
+        created = run_cli(
+            profile,
+            "api",
+            "post",
+            "/api/2.0/lakeview/dashboards",
+            "--json",
+            json.dumps(create_payload),
+        )
+        dashboard_id = created["dashboard_id"]
+        print(f"[Dashboard] Criado lakeview dashboard_id={dashboard_id}")
+
+    run_cli(
+        profile,
+        "api",
+        "post",
+        f"/api/2.0/lakeview/dashboards/{dashboard_id}/published",
+        "--json",
+        json.dumps({"embed_credentials": True, "warehouse_id": warehouse_id}),
+    )
+    print(f"[Dashboard] Publicado no warehouse_id={warehouse_id}")
+    return {"dashboard_id": dashboard_id, "display_name": display_name, "warehouse_id": warehouse_id}
 
 
 def main() -> int:
@@ -148,7 +205,10 @@ def main() -> int:
 
     EVIDENCE_DIR.mkdir(parents=True, exist_ok=True)
     if args.dashboard:
-        deploy_dashboard(args.profile, workspace_root)
+        dash_info = deploy_dashboard(args.profile, workspace_root)
+        dash_out = EVIDENCE_DIR / "dashboard_evidencia.json"
+        dash_out.write_text(json.dumps(dash_info, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+        print(f"[Evidência] Salva em {dash_out}")
 
     if args.run:
         run_info = run_workflow_and_wait(args.profile, job_id)
