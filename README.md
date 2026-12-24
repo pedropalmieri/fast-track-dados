@@ -10,6 +10,7 @@ Desafio Prático **Fast Track 3 – Engenharia de Dados (Tiller Petrobras / Comp
 
 Esta entrega evolui o projeto original do repositório para uma arquitetura analítica completa executada nativamente no **Databricks Serverless** com **Python, PySpark e Spark SQL**:
 
+- **Apresentação simples passo a passo (como ficou, como funciona e como validar):** [APRESENTACAO_MEDALHAO.md](APRESENTACAO_MEDALHAO.md)
 - **Documentação completa de arquitetura (diagramas Mermaid, Star Schema e dicionário de camadas):** [docs/arquitetura/MEDALHAO_DATABRICKS.md](docs/arquitetura/MEDALHAO_DATABRICKS.md)
 - **Evidências reais do Workflow, idempotência (`MERGE`), Time Travel e AI/BI Dashboard:** [databricks/evidencias/README.md](databricks/evidencias/README.md)
 
