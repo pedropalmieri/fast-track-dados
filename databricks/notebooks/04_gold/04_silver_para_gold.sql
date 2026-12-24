@@ -18,6 +18,7 @@
 -- MAGIC 3. `gold_geographic_distribution`: distribuição por macrorregião, estado (UF) e município.
 -- MAGIC 4. `gold_topic_trends`: principais temas científicos, citações e taxa de acesso aberto.
 -- MAGIC 5. `gold_collaboration_network`: colaboração por trabalho (instituição única, multi-institucional no mesmo estado e multi-estadual).
+-- MAGIC 6. `gold_regional_drivers`: síntese por estado e região ligando volume de publicações à densidade de instituições ativas, concentração na universidade líder, colaboração interestadual e impacto médio.
 -- MAGIC
 -- MAGIC No fim de cada bloco, deixei `COMMENT` nas tabelas e colunas principais no Unity Catalog.
 
@@ -534,7 +535,101 @@ ALTER TABLE ${catalog}.${gold_schema}.gold_collaboration_network ALTER COLUMN av
 -- COMMAND ----------
 
 -- MAGIC %md
--- MAGIC ## 4.8. Consultas de Validação das 5 Perguntas de Negócio
+-- MAGIC ## 4.8. Mart 6: `gold_regional_drivers` — Síntese: por que certas regiões e estados publicam mais?
+
+-- COMMAND ----------
+
+CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.gold_regional_drivers
+USING DELTA
+COMMENT 'Síntese por estado e região relacionando volume de publicações à densidade de instituições ativas, concentração na instituição líder, colaboração interestadual e citações médias.'
+AS
+WITH base AS (
+    SELECT
+        g.region_name,
+        g.state_code,
+        g.state_name,
+        f.work_id,
+        f.institution_key,
+        i.institution_name,
+        f.citations,
+        f.is_oa,
+        f.is_multi_institutional,
+        f.is_multi_state
+    FROM ${catalog}.${gold_schema}.fct_producao_cientifica f
+    INNER JOIN ${catalog}.${gold_schema}.dim_geografia g ON g.geo_key = f.geo_key
+    INNER JOIN ${catalog}.${gold_schema}.dim_instituicao i ON i.institution_key = f.institution_key
+),
+state_work AS (
+    SELECT DISTINCT
+        region_name,
+        state_code,
+        state_name,
+        work_id,
+        citations,
+        is_oa,
+        is_multi_institutional,
+        is_multi_state
+    FROM base
+),
+state_inst AS (
+    SELECT
+        state_code,
+        institution_key,
+        min(institution_name) AS institution_name,
+        count(DISTINCT work_id) AS inst_works
+    FROM base
+    GROUP BY state_code, institution_key
+),
+state_leader AS (
+    SELECT
+        state_code,
+        institution_name AS leader_institution_name,
+        inst_works AS leader_works
+    FROM state_inst
+    QUALIFY row_number() OVER (PARTITION BY state_code ORDER BY inst_works DESC, institution_key) = 1
+),
+state_counts AS (
+    SELECT
+        state_code,
+        count(DISTINCT institution_key) AS active_institutions
+    FROM state_inst
+    GROUP BY state_code
+)
+SELECT
+    w.state_code,
+    w.state_name,
+    w.region_name,
+    c.active_institutions,
+    count(DISTINCT w.work_id) AS works_count,
+    round(try_divide(count(DISTINCT w.work_id), c.active_institutions), 2) AS works_per_institution,
+    l.leader_institution_name,
+    l.leader_works,
+    round(try_divide(l.leader_works, count(DISTINCT w.work_id)) * 100, 1) AS leader_concentration_pct,
+    round(avg(int(w.is_multi_institutional)) * 100, 1) AS multi_institutional_collab_pct,
+    round(avg(int(w.is_multi_state)) * 100, 1) AS multi_state_collab_pct,
+    round(avg(int(w.is_oa)) * 100, 1) AS oa_pct,
+    round(avg(w.citations), 1) AS avg_citations_per_work
+FROM state_work w
+INNER JOIN state_counts c ON c.state_code = w.state_code
+INNER JOIN state_leader l ON l.state_code = w.state_code
+GROUP BY
+    w.state_code,
+    w.state_name,
+    w.region_name,
+    c.active_institutions,
+    l.leader_institution_name,
+    l.leader_works
+ORDER BY works_count DESC, w.state_code;
+
+ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN active_institutions COMMENT 'Quantidade de instituições brasileiras distintas com produção no estado no recorte.';
+ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN works_per_institution COMMENT 'Média de trabalhos distintos por instituição ativa no estado.';
+ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN leader_concentration_pct COMMENT 'Percentual dos trabalhos do estado ligados à sua instituição líder (efeito polo-âncora).';
+ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN multi_state_collab_pct COMMENT 'Percentual dos trabalhos do estado produzidos em coautoria com instituições de outros estados.';
+
+-- COMMAND ----------
+
+-- MAGIC %md
+-- MAGIC ## 4.9. Consultas de Validação das Perguntas de Negócio
 
 -- COMMAND ----------
 

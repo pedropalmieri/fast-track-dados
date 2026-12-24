@@ -62,6 +62,7 @@ class DatabricksAssetsTests(unittest.TestCase):
             "gold_geographic_distribution",
             "gold_topic_trends",
             "gold_collaboration_network",
+            "gold_regional_drivers",
         ):
             self.assertIn(f".{table}", gold_sql)
         self.assertGreaterEqual(gold_sql.count("ALTER COLUMN"), 20)

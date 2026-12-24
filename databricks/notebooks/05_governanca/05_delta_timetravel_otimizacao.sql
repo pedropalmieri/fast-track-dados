@@ -89,6 +89,7 @@ OPTIMIZE ${catalog}.${gold_schema}.gold_institution_ranking ZORDER BY (year, ins
 OPTIMIZE ${catalog}.${gold_schema}.gold_geographic_distribution ZORDER BY (year, geo_level, state_code);
 OPTIMIZE ${catalog}.${gold_schema}.gold_topic_trends ZORDER BY (year, topic_name);
 OPTIMIZE ${catalog}.${gold_schema}.gold_collaboration_network;
+OPTIMIZE ${catalog}.${gold_schema}.gold_regional_drivers;
 
 -- COMMAND ----------
 
@@ -105,6 +106,7 @@ VACUUM ${catalog}.${gold_schema}.gold_institution_ranking RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_geographic_distribution RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_topic_trends RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.gold_collaboration_network RETAIN 168 HOURS;
+VACUUM ${catalog}.${gold_schema}.gold_regional_drivers RETAIN 168 HOURS;
 
 -- COMMAND ----------
 
