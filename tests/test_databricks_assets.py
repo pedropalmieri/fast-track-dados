@@ -66,6 +66,26 @@ class DatabricksAssetsTests(unittest.TestCase):
             self.assertIn(f".{table}", gold_sql)
         self.assertGreaterEqual(gold_sql.count("ALTER COLUMN"), 20)
 
+    def test_workflow_parameters_match_notebook_widgets(self):
+        spec = json.loads((ROOT / "databricks/workflows/pipeline_medalhao_job.json").read_text(encoding="utf-8"))
+        for task in spec["tasks"]:
+            rel_nb = task["notebook_task"]["notebook_path"].replace("{{WORKSPACE_ROOT}}/", "")
+            nb_path = next(p for p in (ROOT / f"{rel_nb}.py", ROOT / f"{rel_nb}.sql") if p.exists())
+            content = nb_path.read_text(encoding="utf-8")
+            for param_name in task["notebook_task"].get("base_parameters", {}):
+                has_py_widget = f'"{param_name}"' in content
+                has_sql_widget = f"WIDGET TEXT {param_name}" in content
+                self.assertTrue(
+                    has_py_widget or has_sql_widget,
+                    f"Parâmetro {param_name} do Workflow não encontrado nos widgets de {nb_path.name}",
+                )
+
+    def test_live_validation_evidence_passed_all_checks(self):
+        evidence_path = ROOT / "databricks/evidencias/validacao_camadas_completa.json"
+        evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+        self.assertEqual(evidence["status"], "passed")
+        self.assertTrue(all(evidence["checks"].values()))
+
 
 if __name__ == "__main__":
     unittest.main()
