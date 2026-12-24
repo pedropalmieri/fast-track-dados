@@ -19,7 +19,8 @@
     "dashboard_dataset_ds_states_non_empty": true,
     "dashboard_dataset_ds_topics_non_empty": true,
     "dashboard_dataset_ds_topic_domains_non_empty": true,
-    "dashboard_dataset_ds_collab_non_empty": true
+    "dashboard_dataset_ds_collab_non_empty": true,
+    "dashboard_dataset_ds_regional_drivers_non_empty": true
   },
   "details": {
     "landing_files": {
@@ -236,6 +237,35 @@
             "avg_institutions_per_work": "3.88",
             "oa_pct": "100.0",
             "avg_citations_per_work": "118.72"
+          }
+        ]
+      },
+      "ds_regional_drivers": {
+        "rows": 24,
+        "sample": [
+          {
+            "state_code": "SP",
+            "state_name": "São Paulo",
+            "region_name": "Sudeste",
+            "active_institutions": "56",
+            "works_count": "119",
+            "works_per_institution": "2.13",
+            "leader_institution_name": "Universidade de São Paulo",
+            "leader_concentration_pct": "47.1",
+            "multi_state_collab_pct": "31.9",
+            "avg_citations_per_work": "126.1"
+          },
+          {
+            "state_code": "RJ",
+            "state_name": "Rio de Janeiro",
+            "region_name": "Sudeste",
+            "active_institutions": "28",
+            "works_count": "59",
+            "works_per_institution": "2.11",
+            "leader_institution_name": "Universidade Federal do Rio de Janeiro",
+            "leader_concentration_pct": "27.1",
+            "multi_state_collab_pct": "49.2",
+            "avg_citations_per_work": "100.4"
           }
         ]
       }

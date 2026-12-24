@@ -77,6 +77,10 @@
       "linhas": "307"
     },
     {
+      "tabela": "gold_regional_drivers",
+      "linhas": "24"
+    },
+    {
       "tabela": "gold_topic_trends",
       "linhas": "266"
     }
@@ -182,8 +186,8 @@
   ],
   "gold_uc_comments": [
     {
-      "tabelas_gold_comentadas": "10",
-      "colunas_gold_comentadas": "47"
+      "tabelas_gold_comentadas": "11",
+      "colunas_gold_comentadas": "53"
     }
   ],
   "landing_works_root": [
@@ -191,7 +195,7 @@
       "path": "/Volumes/workspace/ft_raw/landing/works/year=2026/",
       "name": "year=2026/",
       "size": "0",
-      "modification_time": "1798118667143"
+      "modification_time": "1798122923868"
     }
   ]
 }

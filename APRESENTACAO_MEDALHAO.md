@@ -147,8 +147,8 @@ Você pode executar **tudo de uma vez** pelo Workflow (Seção 3) ou **etapa por
 ### Parte 4 — Camada Gold: Star Schema, 5 Perguntas de Negócio e Comentários UC (`04_silver_para_gold.sql`)
 - **O que faz:**
   1. Cria as **4 dimensões** (`dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`) e a **tabela fato** (`fct_producao_cientifica`, com `work_fractional_weight = 1 / instituições_no_trabalho`).
-  2. Cria os **5 Data Marts analíticos** (`gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network`).
-  3. Registra `COMMENT` em todas as 10 tabelas e nas 47 colunas principais da Gold no Unity Catalog.
+  2. Cria os **6 Data Marts analíticos** (`gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network` e `gold_regional_drivers`).
+  3. Registra `COMMENT` em todas as 11 tabelas e nas 51 colunas principais da Gold no Unity Catalog.
   4. Roda ao final as 5 consultas respondendo às 5 perguntas de negócio.
 - **Como executar no Databricks:**
   1. Abra `databricks/notebooks/04_gold/04_silver_para_gold`.
@@ -247,7 +247,18 @@ databricks auth login --host https://SEU-WORKSPACE --profile fast-track
 
 ---
 
-## 4. Resumo dos resultados reais validados (`24/12/2026`)
+## 5. Conclusão de negócio: o que os dados explicam sobre as diferenças regionais
+
+O objetivo final do painel (fechado no gráfico de dispersão **`gold_regional_drivers`**) é responder **o que está por trás da concentração de publicações em certas regiões e universidades**:
+
+1. **Densidade do ecossistema institucional (principal fator):** o volume de publicações por estado cresce quase linearmente com o número de **instituições ativas** (SP: 56 instituições → 119 trabalhos; RJ: 28 → 59; Sul/Nordeste com 6–19 instituições por estado). A produtividade média por instituição em estados do Nordeste e Norte (CE: 2,13; PE: 2,17; AM: 3,33) equivale ou supera a de SP (2,13).
+2. **Efeito polo-âncora:** em estados com menos instituições, uma única universidade pública concentra grande parte do volume (BA e SC: 73,3%; CE: 70,6%; DF: 65,0%), enquanto polos mais densos como o RJ distribuem melhor a produção (27,1% na líder).
+3. **Colaboração interestadual como alavanca:** regiões com menos instituições compensam atuando em rede — **66,7%** dos trabalhos do Centro-Oeste e **55,6%** do Norte envolvem coautoria com outros estados (contra **33,5%** no Sudeste), mantendo citações médias próximas às do Sudeste.
+4. **Limite metodológico assumido:** os dados do OpenAlex + IBGE explicam estrutura institucional e colaboração em rede; para medir efeito de orçamento ou bolsas, seria necessário cruzar uma fonte específica de fomento (como CAPES/CNPq).
+
+---
+
+## 6. Resumo dos resultados reais validados (`24/12/2026`)
 
 | Dimensão validada | Resultado comprovado |
 |---|---|

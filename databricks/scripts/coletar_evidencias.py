@@ -34,9 +34,9 @@ def run_sql(profile: str, warehouse_id: str, statement: str) -> list[dict]:
         resp = run_cli(profile, "api", "get", endpoint)
     if resp["status"]["state"] != "SUCCEEDED":
         raise RuntimeError(f"Erro SQL: {resp['status']}")
-    cols = [c["name"] for c in resp["manifest"]["schema"]["columns"]]
+    cols = [c["name"] for c in resp.get("manifest", {}).get("schema", {}).get("columns", [])]
     rows = resp.get("result", {}).get("data_array", [])
-    return [dict(zip(cols, row, strict=True)) for row in rows]
+    return [dict(zip(cols, row, strict=True)) for row in rows] if cols else []
 
 
 def main() -> int:
@@ -75,6 +75,7 @@ def main() -> int:
             UNION ALL SELECT 'gold_geographic_distribution', count(*) FROM {c}.ft_gold.gold_geographic_distribution
             UNION ALL SELECT 'gold_topic_trends', count(*) FROM {c}.ft_gold.gold_topic_trends
             UNION ALL SELECT 'gold_collaboration_network', count(*) FROM {c}.ft_gold.gold_collaboration_network
+            UNION ALL SELECT 'gold_regional_drivers', count(*) FROM {c}.ft_gold.gold_regional_drivers
             ORDER BY tabela
         """,
         "gold_annual_production": f"""
