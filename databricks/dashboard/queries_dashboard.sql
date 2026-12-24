@@ -82,3 +82,18 @@ SELECT
     avg_citations_per_work
 FROM workspace.ft_gold.gold_collaboration_network
 ORDER BY year, works_count DESC;
+
+-- 6. Síntese final: fatores estruturais da concentração regional por estado
+SELECT
+    state_code,
+    state_name,
+    region_name,
+    active_institutions,
+    works_count,
+    works_per_institution,
+    leader_institution_name,
+    leader_concentration_pct,
+    multi_state_collab_pct,
+    avg_citations_per_work
+FROM workspace.ft_gold.gold_regional_drivers
+ORDER BY works_count DESC;

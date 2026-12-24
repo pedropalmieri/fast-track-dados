@@ -34,6 +34,11 @@
       "name": "ds_collab",
       "displayName": "Perfil de Colaboração Científica",
       "query": "SELECT year, collaboration_type, works_count, round(share_of_collected_works * 100, 1) AS participacao_pct, avg_institutions_per_work, round(oa_share * 100, 1) AS oa_pct, avg_citations_per_work FROM workspace.ft_gold.gold_collaboration_network ORDER BY year, works_count DESC"
+    },
+    {
+      "name": "ds_regional_drivers",
+      "displayName": "Fatores da Concentração Regional (Por Estado)",
+      "query": "SELECT state_code, state_name, region_name, active_institutions, works_count, works_per_institution, leader_institution_name, leader_concentration_pct, multi_state_collab_pct, avg_citations_per_work FROM workspace.ft_gold.gold_regional_drivers ORDER BY works_count DESC"
     }
   ],
   "pages": [
@@ -395,6 +400,66 @@
             }
           },
           "position": { "x": 0, "y": 21, "width": 6, "height": 6 }
+        },
+        {
+          "widget": {
+            "name": "chart_regional_drivers",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_regional_drivers",
+                  "fields": [
+                    { "name": "active_institutions", "expression": "`active_institutions`" },
+                    { "name": "works_count", "expression": "`works_count`" },
+                    { "name": "region_name", "expression": "`region_name`" },
+                    { "name": "multi_state_collab_pct", "expression": "`multi_state_collab_pct`" },
+                    { "name": "state_code", "expression": "`state_code`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 3,
+              "widgetType": "scatter",
+              "encodings": {
+                "x": {
+                  "fieldName": "active_institutions",
+                  "scale": { "type": "quantitative" },
+                  "displayName": "Instituições Ativas no Estado"
+                },
+                "y": {
+                  "fieldName": "works_count",
+                  "scale": { "type": "quantitative" },
+                  "displayName": "Trabalhos Publicados no Estado"
+                },
+                "color": {
+                  "fieldName": "region_name",
+                  "scale": { "type": "categorical" },
+                  "displayName": "Macrorregião"
+                },
+                "size": {
+                  "fieldName": "multi_state_collab_pct",
+                  "scale": { "type": "quantitative" },
+                  "displayName": "% Colaboração Interestadual"
+                },
+                "label": { "show": true }
+              },
+              "frame": {
+                "showTitle": true,
+                "title": "Conclusão: Por que certas regiões publicam mais? (Ecossistema Institucional × Volume × Rede)"
+              }
+            }
+          },
+          "position": { "x": 0, "y": 27, "width": 4, "height": 7 }
+        },
+        {
+          "widget": {
+            "name": "insight_conclusao",
+            "textbox_spec": "## O que os dados explicam sobre as diferenças regionais\n\n**1. Densidade do ecossistema, não falta de produtividade:** o volume por estado acompanha quase linearmente a quantidade de **instituições ativas** (SP: 56 → 119 trabalhos; RJ: 28 → 59). A média de trabalhos por instituição em estados do Nordeste e Norte (CE: 2,13; PE: 2,17; AM: 3,33) equivale ou supera SP (2,13).\n\n**2. Efeito polo-âncora:** em estados com menos instituições, uma única universidade concentra grande parte da produção (BA e SC: 73%; CE: 71%; DF: 65%). Em polos densos como o RJ, a produção se distribui melhor (27% na líder).\n\n**3. Rede interestadual compensa menor densidade:** Centro-Oeste (67%) e Norte (56%) publicam majoritariamente em coautoria com outros estados (vs. 34% no Sudeste), mantendo citações médias próximas às do Sudeste.\n\n*Limite metodológico: o recorte explica estrutura institucional e colaboração; fatores de orçamento exigiriam cruzar dados de fomento (CAPES/CNPq).*"
+          },
+          "position": { "x": 4, "y": 27, "width": 2, "height": 7 }
         }
       ]
     }
