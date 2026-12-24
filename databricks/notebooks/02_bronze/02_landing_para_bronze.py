@@ -22,7 +22,9 @@ dbutils.widgets.dropdown("load_mode", "append", ["append", "overwrite"], "Modo d
 # COMMAND ----------
 
 import json
-from datetime import date, datetime, timezone
+import sys
+from datetime import datetime, timezone
+from pathlib import Path
 from pyspark.sql import functions as F
 from pyspark.sql.types import (
     ArrayType,
@@ -34,27 +36,44 @@ from pyspark.sql.types import (
     StructType,
 )
 
+# Reaproveita utilitários compartilhados de validação e resolução de parâmetros em src/.
+candidates = [Path.cwd(), *Path.cwd().parents]
+repo_root = next((p for p in candidates if (p / "src" / "databricks_utils.py").exists()), None)
+if repo_root is None:
+    raise FileNotFoundError("Não foi possível localizar src/databricks_utils.py no Workspace.")
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
 
-def _get_task_value(task_key: str, key: str, default: str) -> str:
-    try:
-        value = dbutils.jobs.taskValues.get(taskKey=task_key, key=key, debugValue=default)
-        return value if value else default
-    except Exception:
-        return default
+from src.databricks_utils import (
+    build_partition_subpath,
+    parse_extract_date,
+    resolve_task_param,
+    validate_identifier,
+)
 
-
-catalog = dbutils.widgets.get("catalog").strip()
-raw_schema = dbutils.widgets.get("raw_schema").strip()
-bronze_schema = dbutils.widgets.get("bronze_schema").strip()
+catalog = validate_identifier(dbutils.widgets.get("catalog"), "catálogo")
+raw_schema = validate_identifier(dbutils.widgets.get("raw_schema"), "esquema Landing/Raw")
+bronze_schema = validate_identifier(dbutils.widgets.get("bronze_schema"), "esquema Bronze")
 load_mode = dbutils.widgets.get("load_mode").strip()
+if load_mode not in {"append", "overwrite"}:
+    raise ValueError(f"load_mode inválido: {load_mode!r}. Use 'append' ou 'overwrite'.")
 
-extract_date_str = dbutils.widgets.get("extract_date").strip() or _get_task_value(
-    "ingestao_apis_landing", "extract_date", datetime.now(timezone.utc).date().isoformat()
+extract_date_str = resolve_task_param(
+    dbutils,
+    "extract_date",
+    "ingestao_apis_landing",
+    "extract_date",
+    datetime.now(timezone.utc).date().isoformat(),
 )
-run_id = dbutils.widgets.get("run_id").strip() or _get_task_value(
-    "ingestao_apis_landing", "run_id", "manual"
+run_id = resolve_task_param(
+    dbutils,
+    "run_id",
+    "ingestao_apis_landing",
+    "run_id",
+    "manual",
 )
-extract_dt = date.fromisoformat(extract_date_str)
+extract_dt = parse_extract_date(extract_date_str)
+partition_suffix = build_partition_subpath(extract_dt)
 
 landing_root = f"/Volumes/{catalog}/{raw_schema}/landing"
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{bronze_schema}")
@@ -181,7 +200,6 @@ ENTITY_SCHEMAS = {
 
 # Carrega cada entidade da partição do dia no Volume para a respectiva tabela Delta na Bronze.
 bronze_counts = {}
-partition_suffix = f"year={extract_dt.year:04d}/month={extract_dt.month:02d}/day={extract_dt.day:02d}"
 
 for entity, schema in ENTITY_SCHEMAS.items():
     if run_id != "manual":

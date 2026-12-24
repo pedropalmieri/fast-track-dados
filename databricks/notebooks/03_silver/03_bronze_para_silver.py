@@ -18,23 +18,24 @@ dbutils.widgets.text("run_id", "", "ID da execução (vazio = task anterior ou t
 # COMMAND ----------
 
 import json
+import sys
+from pathlib import Path
 from pyspark.sql import Window, functions as F
 
+# Reaproveita utilitários compartilhados de validação e resolução de parâmetros em src/.
+candidates = [Path.cwd(), *Path.cwd().parents]
+repo_root = next((p for p in candidates if (p / "src" / "databricks_utils.py").exists()), None)
+if repo_root is None:
+    raise FileNotFoundError("Não foi possível localizar src/databricks_utils.py no Workspace.")
+if str(repo_root) not in sys.path:
+    sys.path.insert(0, str(repo_root))
 
-def _get_task_value(task_key: str, key: str, default: str) -> str:
-    try:
-        value = dbutils.jobs.taskValues.get(taskKey=task_key, key=key, debugValue=default)
-        return value if value else default
-    except Exception:
-        return default
+from src.databricks_utils import resolve_task_param, validate_identifier
 
-
-catalog = dbutils.widgets.get("catalog").strip()
-bronze_schema = dbutils.widgets.get("bronze_schema").strip()
-silver_schema = dbutils.widgets.get("silver_schema").strip()
-run_id = dbutils.widgets.get("run_id").strip() or _get_task_value(
-    "landing_para_bronze", "run_id", ""
-)
+catalog = validate_identifier(dbutils.widgets.get("catalog"), "catálogo")
+bronze_schema = validate_identifier(dbutils.widgets.get("bronze_schema"), "esquema Bronze")
+silver_schema = validate_identifier(dbutils.widgets.get("silver_schema"), "esquema Silver")
+run_id = resolve_task_param(dbutils, "run_id", "landing_para_bronze", "run_id", "")
 
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{silver_schema}")
 print(f"Silver | bronze={catalog}.{bronze_schema} -> silver={catalog}.{silver_schema} | run_id={run_id or 'ALL'}")
