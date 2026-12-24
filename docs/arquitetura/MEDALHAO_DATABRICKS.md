@@ -84,18 +84,25 @@ flowchart LR
 
 ---
 
-## 4. Orquestração (Databricks Workflow DAG)
+## 4. Orquestração, Automação e Atualização Condicional (Databricks Workflow DAG)
 
-O Workflow [`fast-track-dados-pipeline-medalhao`](../../databricks/workflows/pipeline_medalhao_job.json) executa **6 tarefas encadeadas em computação Serverless**, com parâmetros globais do Job repassados via `base_parameters` para os widgets de cada notebook e propagação dinâmica de `run_id` e `extract_date` via `dbutils.jobs.taskValues`:
+O Workflow [`fast-track-dados-pipeline-medalhao`](../../databricks/workflows/pipeline_medalhao_job.json) executa **7 etapas em computação Serverless**, com agendamento cron demonstrativo (`06:00 America/Sao_Paulo`, salvo como `PAUSED` para ativação sob demanda), parâmetros globais repassados via `base_parameters` e ramificação condicional **`If/Else`** (`condition_task`) guiada por `dbutils.jobs.taskValues`:
 
 ```mermaid
 flowchart LR
     T0["1. setup_estrutura_uc\n00_criar_estrutura_uc.sql"] --> T1["2. ingestao_apis_landing\n01_ingestao_apis_landing.py"]
     T1 -->|"taskValues: run_id, extract_date"| T2["3. landing_para_bronze\n02_landing_para_bronze.py"]
-    T2 -->|"taskValues: run_id, extract_date"| T3["4. bronze_para_silver\n03_bronze_para_silver.py"]
-    T3 --> T4["5. silver_para_gold\n04_silver_para_gold.sql"]
-    T4 --> T5["6. governanca_delta\n05_delta_timetravel_otimizacao.sql"]
+    T2 -->|"taskValues: run_id, extract_date"| T3["4. bronze_para_silver\n03_bronze_para_silver.py\n(MERGE IS DISTINCT FROM + Log)"]
+    T3 -->|"taskValue: has_changes"| C{"5. verificar_novos_dados\nhas_changes == true?"}
+    C -->|"true (UPDATED)"| T4["6. silver_para_gold\n04_silver_para_gold.sql"]
+    T4 --> T5["7. governanca_delta\n05_delta_timetravel_otimizacao.sql"]
+    C -->|"false (NO_CHANGES)"| SKIP["Gold preservada sem reprocessar\n(Job conclui como SUCCESS)"]
 ```
+
+### Como funciona a detecção de novos dados e o log de execuções
+- **Sem reescrever o que não mudou:** na Silver (`03_bronze_para_silver.py`), os `MERGE INTO` em `works`, `work_affiliations` e `annual_coverage` comparam os campos de negócio com `IS DISTINCT FROM` e contabilizam `num_inserted_rows` e `num_updated_rows`. Os dados antigos nunca são perdidos.
+- **Decisão condicional:** se houver qualquer inserção/alteração (ou primeira carga, ou `force_gold=true`), `has_changes` sai como `"true"` e dispara `silver_para_gold` → `governanca_delta`. Caso contrário, `has_changes` sai como `"false"`, a Gold permanece intacta e a pipeline evita reprocessamento desnecessário.
+- **Rastreabilidade e frescor:** toda execução grava uma linha em `workspace.ft_gold.gold_pipeline_execution_log` com `executed_at_utc`, `latest_publication_date` (data de publicação mais recente encontrada), `status` (`UPDATED` ou `NO_CHANGES`), contagens e mensagem explicativa — exibida diretamente nos KPIs/tabela do AI/BI Dashboard e exportada no projeto em [`databricks/evidencias/logs_execucao_pipeline.json`](../../databricks/evidencias/logs_execucao_pipeline.json).
 
 ### Parâmetros dinâmicos (Widgets / Job Parameters)
 
@@ -107,6 +114,7 @@ flowchart LR
 | `max_pages`, `per_page`, `interval` | `1`, `100`, `1.0` | Controle de volume, paginação e rate limit da API |
 | `extract_date` | vazio (hoje UTC) | Data da partição `year=YYYY/month=MM/day=DD` na Landing |
 | `load_mode` | `append` | Estratégia de escrita na Bronze (`append` preserva histórico de cargas; `overwrite` recria) |
+| `force_gold` | `false` | Quando `true`, força a atualização da Gold mesmo se a busca não trouxer novos dados |
 
 ---
 
@@ -201,7 +209,8 @@ erDiagram
 | **Silver** | `ft_silver.work_affiliations` | `(work_id, institution_id)` | `MERGE INTO` idempotente após `explode` + JOIN IBGE (`UNICODE_CI_AI` + `Federal District` → `Distrito Federal`) |
 | **Silver** | `ft_silver.annual_coverage` | `year` | `MERGE INTO` idempotente |
 | **Gold** | `dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica` | Chaves dimensionais + `(work_id, institution_key)` | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
-| **Gold** | `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network` | Granularidade analítica por mart | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
+| **Gold** | `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network`, `gold_regional_drivers` | Granularidade analítica por mart | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
+| **Gold (Log)** | `gold_pipeline_execution_log` | `run_id` + `executed_at_utc` | Delta `append` gravado pela Silver em toda verificação (`UPDATED` / `NO_CHANGES`) |
 
 ---
 

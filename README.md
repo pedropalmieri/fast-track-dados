@@ -43,7 +43,21 @@ erDiagram
 
 - **Dimensões:** `dim_tempo` (ano + `source_available_works`), `dim_instituicao` (instituições BR enriquecidas com IBGE), `dim_geografia` (município → UF → região IBGE) e `dim_tema` (tema principal e domínio).
 - **Fato:** `fct_producao_cientifica` no grão `(work_id, institution_key)` com citações, acesso aberto, flags de colaboração e `work_fractional_weight` (`1 / instituições no trabalho`) para contagens aditivas sem dupla contagem.
-- **Data Marts prontos para BI:** `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends` e `gold_collaboration_network` — todos com `COMMENT` nas tabelas e colunas no Unity Catalog.
+- **Data Marts prontos para BI:** `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network`, `gold_regional_drivers` e a tabela de observabilidade `gold_pipeline_execution_log` — todas as **12 tabelas Gold** (e **53 colunas**) com `COMMENT` no Unity Catalog.
+
+### Automação da busca, atualização incremental condicional e logs
+
+Configurei a camada de atualização automatizada diretamente no Workflow [`pipeline_medalhao_job.json`](databricks/workflows/pipeline_medalhao_job.json) e na etapa Silver ([`03_bronze_para_silver.py`](databricks/notebooks/03_silver/03_bronze_para_silver.py)):
+
+1. **Agendamento demonstrativo:** cron diário às `06:00 (America/Sao_Paulo)` salvo com `pause_status: PAUSED` para demonstração segura (basta ativar na UI do Databricks Jobs).
+2. **Detecção real de novidades sem apagar dados antigos:** os `MERGE INTO` da Silver comparam os campos de negócio com `IS DISTINCT FROM` e medem quantos registros foram inseridos ou realmente alterados. Todos os registros anteriores são preservados.
+3. **Decisão automática (`If/Else` — `verificar_novos_dados`):**
+   - **Se houver dados novos ou alterados** (ou se eu passar `force_gold = true`): a condição dispara `silver_para_gold` e `governanca_delta`, atualizando as tabelas analíticas e registrando `status = UPDATED`.
+   - **Se não houver atualizações:** a condição pula `silver_para_gold` e `governanca_delta` (`SKIPPED / EXCLUDED`), preserva a Gold intacta, fecha o Job como `SUCCESS` e registra `status = NO_CHANGES`.
+4. **Logs e datas de frescor em 3 lugares de fácil acesso:**
+   - **Unity Catalog:** tabela `workspace.ft_gold.gold_pipeline_execution_log` (`executed_at_utc`, `latest_publication_date`, `status`, contagens e mensagem).
+   - **AI/BI Dashboard:** KPIs no topo (**Última Execução da Pipeline (BRT)**, **Data Mais Recente Encontrada nos Dados** e **Status**) + tabela **Log de Execuções da Pipeline** no rodapé.
+   - **Repositório Git:** cópia exportada em [databricks/evidencias/logs_execucao_pipeline.json](databricks/evidencias/logs_execucao_pipeline.json).
 
 ### Notebooks, Workflow e Dashboard (organizados por camada)
 
@@ -52,17 +66,17 @@ erDiagram
 | **00 - Setup UC** | [00_criar_estrutura_uc.sql](databricks/notebooks/00_setup/00_criar_estrutura_uc.sql) | Cria esquemas `ft_raw`, `ft_bronze`, `ft_silver`, `ft_gold` e Volume `landing` |
 | **01 - Ingestão** | [01_ingestao_apis_landing.py](databricks/notebooks/01_ingestao/01_ingestao_apis_landing.py) | Valida HTTPS (porta 443), extrai OpenAlex + IBGE com paginação/retry e grava JSONs particionados por entidade e `year/month/day` |
 | **02 - Bronze** | [02_landing_para_bronze.py](databricks/notebooks/02_bronze/02_landing_para_bronze.py) | Leitura PySpark fiel dos JSONs para tabelas Delta gerenciadas + `_ingested_at`, `_source_file`, `_extract_date`, `_run_id` |
-| **03 - Silver** | [03_bronze_para_silver.py](databricks/notebooks/03_silver/03_bronze_para_silver.py) | Limpeza, tipagem, `explode`, cruzamento IBGE, auditoria de qualidade e **upsert idempotente (`MERGE INTO`)** |
-| **04 - Gold** | [04_silver_para_gold.sql](databricks/notebooks/04_gold/04_silver_para_gold.sql) | **Star Schema** (`dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica`) + **5 Data Marts** respondendo às perguntas de negócio + comentários no Unity Catalog |
+| **03 - Silver** | [03_bronze_para_silver.py](databricks/notebooks/03_silver/03_bronze_para_silver.py) | Limpeza, tipagem, `explode`, cruzamento IBGE, qualidade, **upsert idempotente (`MERGE INTO` com `IS DISTINCT FROM`)** e gravação do log `gold_pipeline_execution_log` |
+| **04 - Gold** | [04_silver_para_gold.sql](databricks/notebooks/04_gold/04_silver_para_gold.sql) | **Star Schema** (`dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica`) + **6 Data Marts** (incluindo `gold_regional_drivers`) + comentários no Unity Catalog |
 | **05 - Governança** | [05_delta_timetravel_otimizacao.sql](databricks/notebooks/05_governanca/05_delta_timetravel_otimizacao.sql) | `DESCRIBE HISTORY`, **Time Travel (`VERSION AS OF`)**, `OPTIMIZE + ZORDER`, `VACUUM RETAIN 168 HOURS` e conferência via `information_schema` |
 | **Módulos compartilhados** | [src/medalhao_ingest.py](src/medalhao_ingest.py), [src/databricks_utils.py](src/databricks_utils.py), [src/http_client.py](src/http_client.py) | Reaproveitamento de código entre notebooks, validação de identificadores, `taskValues`/widgets e leitura opcional via Databricks Secrets |
-| **Orquestração** | [pipeline_medalhao_job.json](databricks/workflows/pipeline_medalhao_job.json) | Databricks Workflow multi-tarefa (6 etapas encadeadas com parâmetros dinâmicos) |
-| **Visualização** | [producao_cientifica_br.lvdash.json](databricks/dashboard/producao_cientifica_br.lvdash.json) | AI/BI Dashboard nativo publicado sobre `workspace.ft_gold` |
+| **Orquestração** | [pipeline_medalhao_job.json](databricks/workflows/pipeline_medalhao_job.json) | Databricks Workflow multi-tarefa (7 etapas com condição `If/Else` `verificar_novos_dados`, parâmetros dinâmicos e cron diário pausado) |
+| **Visualização** | [producao_cientifica_br.lvdash.json](databricks/dashboard/producao_cientifica_br.lvdash.json) | AI/BI Dashboard nativo publicado sobre `workspace.ft_gold` com KPIs de atualização, temas, síntese regional e tabela de logs |
 
 ### Como executar a entrega Medalhão
 
 ```bash
-# 1. Validar testes unitários locais (28 testes offline, sem credenciais)
+# 1. Validar testes unitários locais (30 testes offline, sem credenciais)
 .venv/bin/python -m unittest discover -s tests -v
 
 # 2. Autenticar via OAuth no navegador (sem tokens fixos no repositório)
@@ -71,15 +85,18 @@ databricks auth login --host https://SEU-WORKSPACE --profile fast-track
 # 3. Publicar módulos, notebooks, Workflow, AI/BI Dashboard e executar o pipeline no Serverless
 .venv/bin/python databricks/scripts/deploy_databricks.py --profile fast-track --dashboard --run
 
-# 4. Coletar evidências reais do Unity Catalog e Delta Lake (Time Travel e idempotência)
+# 4. Auditar ao vivo todas as camadas + 10 datasets do Dashboard (23 checks)
+.venv/bin/python databricks/scripts/validar_todas_camadas.py --profile fast-track
+
+# 5. Coletar evidências do Unity Catalog, Time Travel e logs de execução
 .venv/bin/python databricks/scripts/coletar_evidencias.py --profile fast-track
 ```
 
 ### Resumo das evidências reais validadas (`2026-12-24`)
-- **Workflow executado 2 vezes com sucesso (`job_id=593704773841371`):** `run_id=239122077021383` (4m42s) e `run_id=229986421438577` (3m49s).
-- **Idempotência comprovada:** após 2 execuções, `ft_bronze.works` acumulou **600** linhas (`append`), enquanto `ft_silver.works` manteve **300** linhas e `ft_silver.work_affiliations` manteve **562** vínculos únicos (**100%** conciliados com o IBGE).
-- **Governança Delta & Unity Catalog:** histórico com versões `0` (`CREATE`) → `1` (`MERGE`) → `4` (`MERGE`) consultável via `VERSION AS OF`, manutenção com `OPTIMIZE` e `VACUUM RETAIN 168 HOURS`, e **10/10 tabelas Gold** + **47 colunas** comentadas no Unity Catalog.
-- **AI/BI Dashboard publicado:** `Producao Cientifica Brasileira - Gold (Medalhao)` (`dashboard_id=01f1ff9cc9591c72bf0cbd2c46fb9df6`).
+- **Workflow executado 3 vezes com sucesso (`job_id=593704773841371`):** `run_id=239122077021383` (4m42s, carga inicial), `run_id=229986421438577` (3m49s, prova de idempotência) e `run_id=176771330083717` (2m49s, ramificação `If/Else` detectando `NO_CHANGES` e preservando a Gold).
+- **Idempotência comprovada:** após 3 execuções, `ft_bronze.works` acumulou **900** linhas (`append`), enquanto `ft_silver.works` manteve **300** linhas e `ft_silver.work_affiliations` manteve **562** vínculos únicos (**100%** conciliados com o IBGE).
+- **Governança Delta & Unity Catalog:** histórico com versões `0` (`CREATE`) → `1` (`MERGE`) → `4` (`MERGE`) → `7` (`MERGE`) consultável via `VERSION AS OF`, manutenção com `OPTIMIZE` e `VACUUM RETAIN 168 HOURS`, e **12/12 tabelas Gold** + **53 colunas** comentadas no Unity Catalog.
+- **AI/BI Dashboard publicado:** `Producao Cientifica Brasileira - Gold (Medalhao)` (`dashboard_id=01f1ff9cc9591c72bf0cbd2c46fb9df6`) com **10/10 datasets** validados ao vivo (**23/23 checks `passed`**).
 
 ---
 
