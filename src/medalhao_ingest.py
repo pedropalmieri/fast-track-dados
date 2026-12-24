@@ -1,6 +1,7 @@
 """Coleta para a camada Landing no Volume, separada por entidade e data de extração."""
 
 import hashlib
+import json
 import os
 from datetime import date, datetime, timezone
 from pathlib import Path
@@ -8,6 +9,13 @@ from pathlib import Path
 from src.config import Config
 from src.extract import IBGE, OPENALEX, save_json
 from src.http_client import HttpClient
+from src.pipeline_logging import (
+    ApiContractError,
+    PipelineLogger,
+    validate_ibge_municipalities,
+    validate_openalex_institutions_page,
+    validate_openalex_works_page,
+)
 
 IBGE_REGIOES = "https://servicodados.ibge.gov.br/api/v1/localidades/regioes"
 ENTITIES = ("works", "institutions", "municipalities", "coverage_manifest")
@@ -49,6 +57,7 @@ def collect_to_landing(
     *,
     api_key: str | None = None,
     client: HttpClient | None = None,
+    min_ibge_municipalities: int = 5500,
 ) -> dict:
     """Coleta OpenAlex e IBGE reaproveitando o cliente HTTP e grava os JSONs brutos na Landing."""
     resolved_key = api_key if api_key is not None else os.getenv("OPENALEX_API_KEY")
@@ -60,59 +69,65 @@ def collect_to_landing(
     if config.max_pages > 1 and not resolved_key:
         raise ValueError("Mais de uma página exige OPENALEX_API_KEY configurada com segurança.")
 
+    log = PipelineLogger("ingestao", run_id)
     http = client or HttpClient(config.interval)
-    connectivity = check_connectivity(http)
+    with log.step("connectivity_check", "Validando conectividade HTTPS (porta 443) nas APIs.") as m:
+        connectivity = check_connectivity(http)
+        m.update(connectivity)
     auth = {"api_key": resolved_key} if resolved_key else {}
 
     works: list[dict] = []
     coverage: list[dict] = []
-    for year in range(config.start_year, config.end_year + 1):
-        cursor = "*"
-        fetched = 0
-        total = None
-        for _ in range(config.max_pages):
-            page = http.get(
-                f"{OPENALEX}/works",
+    with log.step("extract_openalex_works", f"Coletando trabalhos OpenAlex ({config.start_year}-{config.end_year}).") as m:
+        for year in range(config.start_year, config.end_year + 1):
+            cursor = "*"
+            fetched = 0
+            total = None
+            for _ in range(config.max_pages):
+                page = http.get(
+                    f"{OPENALEX}/works",
+                    {
+                        **auth,
+                        "filter": f"institutions.country_code:br,publication_year:{year}",
+                        "sort": "publication_date:asc",
+                        "per_page": config.per_page,
+                        "cursor": cursor,
+                        "select": (
+                            "id,display_name,publication_year,publication_date,"
+                            "cited_by_count,open_access,primary_topic,authorships"
+                        ),
+                    },
+                )
+                total = validate_openalex_works_page(page)
+                works.extend(page["results"])
+                fetched += len(page["results"])
+                cursor = page["meta"].get("next_cursor")
+                if not cursor or not page["results"] or fetched >= total:
+                    break
+            coverage.append(
                 {
-                    **auth,
-                    "filter": f"institutions.country_code:br,publication_year:{year}",
-                    "sort": "publication_date:asc",
-                    "per_page": config.per_page,
-                    "cursor": cursor,
-                    "select": (
-                        "id,display_name,publication_year,publication_date,"
-                        "cited_by_count,open_access,primary_topic,authorships"
-                    ),
-                },
+                    "year": year,
+                    "available": total,
+                    "fetched": fetched,
+                    "complete": fetched >= total,
+                }
             )
-            if not isinstance(page.get("results"), list) or "count" not in page.get("meta", {}):
-                raise ValueError("Resposta de trabalhos fora do contrato esperado.")
-            total = int(page["meta"]["count"])
-            works.extend(page["results"])
-            fetched += len(page["results"])
-            cursor = page["meta"].get("next_cursor")
-            if not cursor or not page["results"] or fetched >= total:
-                break
-        coverage.append(
-            {
-                "year": year,
-                "available": total,
-                "fetched": fetched,
-                "complete": fetched >= total,
-            }
-        )
-
-    if not works:
-        raise ValueError("Nenhum trabalho retornado; a ingestão foi interrompida.")
+        if not works:
+            raise ApiContractError("Nenhum trabalho retornado; a ingestão foi interrompida.")
+        m["works_collected"] = len(works)
 
     # Consulto o registro individual quando a listagem bate 100 autores: a afiliação brasileira pode vir depois.
     expanded = 0
-    for work in works:
-        if len(work.get("authorships", [])) >= 100:
-            work_id = work["id"].rsplit("/", 1)[-1]
-            detail = http.get(f"{OPENALEX}/works/{work_id}", auth)
-            work["authorships"] = detail["authorships"]
-            expanded += 1
+    with log.step("expand_truncated_authorships", "Verificando trabalhos com 100+ autores.") as m:
+        for work in works:
+            if len(work.get("authorships", [])) >= 100:
+                work_id = work["id"].rsplit("/", 1)[-1]
+                detail = http.get(f"{OPENALEX}/works/{work_id}", auth)
+                if not isinstance(detail, dict) or not isinstance(detail.get("authorships"), list):
+                    raise ApiContractError(f"Detalhe do trabalho {work_id} sem lista de authorships.")
+                work["authorships"] = detail["authorships"]
+                expanded += 1
+        m["expanded_authorships"] = expanded
 
     institution_ids = sorted(
         {
@@ -124,22 +139,35 @@ def collect_to_landing(
         }
     )
     institutions: list[dict] = []
-    for offset in range(0, len(institution_ids), 50):
-        batch = institution_ids[offset : offset + 50]
-        page = http.get(
-            f"{OPENALEX}/institutions",
-            {
-                **auth,
-                "filter": "openalex_id:" + "|".join(batch),
-                "per_page": 50,
-                "select": "id,display_name,country_code,geo",
-            },
-        )
-        institutions.extend(page["results"])
+    with log.step("extract_openalex_institutions", "Buscando localização das instituições brasileiras.") as m:
+        for offset in range(0, len(institution_ids), 50):
+            batch = institution_ids[offset : offset + 50]
+            page = http.get(
+                f"{OPENALEX}/institutions",
+                {
+                    **auth,
+                    "filter": "openalex_id:" + "|".join(batch),
+                    "per_page": 50,
+                    "select": "id,display_name,country_code,geo",
+                },
+            )
+            institutions.extend(validate_openalex_institutions_page(page))
+        m["requested_institutions"] = len(institution_ids)
+        m["returned_institutions"] = len(institutions)
+        if len(institutions) < len(institution_ids):
+            log.emit(
+                "extract_openalex_institutions",
+                "WARNING",
+                f"Retornadas {len(institutions)} de {len(institution_ids)} instituições solicitadas.",
+                level="WARNING",
+            )
 
-    municipalities = http.get(IBGE)
-    if not isinstance(municipalities, list) or not municipalities:
-        raise ValueError("IBGE não retornou a lista de municípios.")
+    with log.step("extract_ibge_municipalities", "Coletando tabela oficial de municípios do IBGE.") as m:
+        municipalities = validate_ibge_municipalities(
+            http.get(IBGE),
+            min_expected=min_ibge_municipalities,
+        )
+        m["municipalities_collected"] = len(municipalities)
 
     collected_at = datetime.now(timezone.utc).isoformat()
     coverage_records = [
@@ -166,12 +194,18 @@ def collect_to_landing(
     }
     written_files: dict[str, str] = {}
     checksums: dict[str, str] = {}
-    for entity, records in payloads.items():
-        target_dir = entity_partition_dir(landing_root, entity, extract_date)
-        target_file = target_dir / f"{entity}_{run_id}.json"
-        save_json(target_file, records)
-        written_files[entity] = str(target_file)
-        checksums[entity] = hashlib.sha256(target_file.read_bytes()).hexdigest()
+    with log.step("write_landing_json", "Gravando e conferindo integridade dos JSONs na Landing.") as m:
+        for entity, records in payloads.items():
+            target_dir = entity_partition_dir(landing_root, entity, extract_date)
+            target_file = target_dir / f"{entity}_{run_id}.json"
+            save_json(target_file, records)
+            # Releio o JSON gravado para garantir que o arquivo não ficou vazio ou truncado no Volume.
+            reloaded = json.loads(target_file.read_text(encoding="utf-8"))
+            if len(reloaded) != len(records):
+                raise IOError(f"Arquivo gravado na Landing com contagem divergente: {entity}.")
+            written_files[entity] = str(target_file)
+            checksums[entity] = hashlib.sha256(target_file.read_bytes()).hexdigest()
+        m["files_written"] = len(written_files)
 
     return {
         "run_id": run_id,

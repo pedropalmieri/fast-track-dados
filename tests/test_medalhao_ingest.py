@@ -100,6 +100,7 @@ class MedalhaoIngestTests(unittest.TestCase):
                 "run123456789",
                 api_key="segredo-teste",
                 client=client,
+                min_ibge_municipalities=1,
             )
 
             self.assertEqual(summary["expanded_authorships"], 1)
