@@ -1,15 +1,15 @@
 {
   "job_id": 593704773841371,
   "job_name": "fast-track-dados-pipeline-medalhao",
-  "run_id": 229986421438577,
+  "run_id": 176771330083717,
   "state": {
     "life_cycle_state": "TERMINATED",
     "result_state": "SUCCESS",
     "state_message": "",
     "user_cancelled_or_timedout": false
   },
-  "start_time": 1798118430095,
-  "end_time": 1798118630968,
+  "start_time": 1798124328900,
+  "end_time": 1798124469393,
   "tasks": [
     {
       "task_key": "landing_para_bronze",
@@ -24,7 +24,22 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 15000
+      "execution_duration": 27000
+    },
+    {
+      "task_key": "verificar_novos_dados",
+      "depends_on": [
+        {
+          "task_key": "bronze_para_silver"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 0
     },
     {
       "task_key": "setup_estrutura_uc",
@@ -35,7 +50,7 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 8000
+      "execution_duration": 17000
     },
     {
       "task_key": "bronze_para_silver",
@@ -50,7 +65,7 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 28000
+      "execution_duration": 52000
     },
     {
       "task_key": "ingestao_apis_landing",
@@ -65,22 +80,23 @@
         "state_message": "",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 32000
+      "execution_duration": 30000
     },
     {
       "task_key": "silver_para_gold",
       "depends_on": [
         {
-          "task_key": "bronze_para_silver"
+          "task_key": "verificar_novos_dados",
+          "outcome": "true"
         }
       ],
       "state": {
-        "life_cycle_state": "TERMINATED",
-        "result_state": "SUCCESS",
-        "state_message": "",
+        "life_cycle_state": "SKIPPED",
+        "result_state": "EXCLUDED",
+        "state_message": "Excluded because its conditional dependency on verificar_novos_dados was not met.",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 46000
+      "execution_duration": 0
     },
     {
       "task_key": "governanca_delta",
@@ -90,12 +106,12 @@
         }
       ],
       "state": {
-        "life_cycle_state": "TERMINATED",
-        "result_state": "SUCCESS",
-        "state_message": "",
+        "life_cycle_state": "SKIPPED",
+        "result_state": "EXCLUDED",
+        "state_message": "Excluded because all dependencies were also excluded.",
         "user_cancelled_or_timedout": false
       },
-      "execution_duration": 53000
+      "execution_duration": 0
     }
   ]
 }

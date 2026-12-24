@@ -16,16 +16,22 @@ Este diretório reúne as evidências reais geradas no **Databricks Free Edition
 |---|---|---|---|---|
 | 1ª execução | `239122077021383` | `TERMINATED / SUCCESS` | 4m 42s | Criação de esquemas/Volume, conectividade HTTPS (OpenAlex + IBGE), carga inicial Bronze/Silver/Gold e governança Delta |
 | 2ª execução | `229986421438577` | `TERMINATED / SUCCESS` | 3m 49s | Reexecução completa comprovando **idempotência do `MERGE INTO`** na Silver e novas versões para **Time Travel** |
+| 3ª execução | `176771330083717` | `TERMINATED / SUCCESS` | 2m 49s | Execução condicional (`If/Else`): buscou dados nas APIs, detectou **`NO_CHANGES`**, pulou Gold/Governança (`SKIPPED/EXCLUDED`) preservando os dados anteriores e gravou o log em `gold_pipeline_execution_log` |
 
-### DAG das 6 tarefas executadas com sucesso (`run_id = 229986421438577`)
+- **Logs de execução exportados para fácil acesso no projeto:** [`logs_execucao_pipeline.json`](logs_execucao_pipeline.json) (espelho de `workspace.ft_gold.gold_pipeline_execution_log`).
+- **Agendamento configurado no Workflow:** cron diário às `06:00 America/Sao_Paulo` (`pause_status: PAUSED` para demonstração segura).
+
+### DAG condicional das 7 etapas (`run_id = 176771330083717`)
 
 ```mermaid
 flowchart LR
     T0["setup_estrutura_uc\nSUCCESS"] --> T1["ingestao_apis_landing\nSUCCESS"]
     T1 --> T2["landing_para_bronze\nSUCCESS"]
-    T2 --> T3["bronze_para_silver\nSUCCESS"]
-    T3 --> T4["silver_para_gold\nSUCCESS"]
-    T4 --> T5["governanca_delta\nSUCCESS"]
+    T2 --> T3["bronze_para_silver\nSUCCESS + Log"]
+    T3 --> C{"verificar_novos_dados\nhas_changes == true?"}
+    C -->|"Sim (UPDATED)"| T4["silver_para_gold"]
+    T4 --> T5["governanca_delta"]
+    C -->|"Não (NO_CHANGES)"| S["Gold preservada\n(SKIPPED / SUCCESS)"]
 ```
 
 ---

@@ -2,19 +2,19 @@
   "bronze_counts": [
     {
       "tabela": "coverage_manifest",
-      "linhas": "6"
+      "linhas": "9"
     },
     {
       "tabela": "institutions",
-      "linhas": "424"
+      "linhas": "636"
     },
     {
       "tabela": "municipalities",
-      "linhas": "11142"
+      "linhas": "16713"
     },
     {
       "tabela": "works",
-      "linhas": "600"
+      "linhas": "900"
     }
   ],
   "silver_counts": [
@@ -75,6 +75,10 @@
     {
       "tabela": "gold_institution_ranking",
       "linhas": "307"
+    },
+    {
+      "tabela": "gold_pipeline_execution_log",
+      "linhas": "1"
     },
     {
       "tabela": "gold_regional_drivers",
@@ -165,6 +169,11 @@
       "version": "6",
       "operation": "VACUUM END",
       "timestamp": "2026-12-24T13:23:16.178Z"
+    },
+    {
+      "version": "7",
+      "operation": "MERGE",
+      "timestamp": "2026-12-24T15:00:28.788Z"
     }
   ],
   "silver_works_timetravel": [
@@ -186,8 +195,24 @@
   ],
   "gold_uc_comments": [
     {
-      "tabelas_gold_comentadas": "11",
+      "tabelas_gold_comentadas": "12",
       "colunas_gold_comentadas": "53"
+    }
+  ],
+  "pipeline_execution_log": [
+    {
+      "run_id": "016fbb047ab3",
+      "executed_at_utc": "2026-12-24T15:01:03.174Z",
+      "extract_date": "2026-12-24",
+      "latest_publication_date": "2025-01-01",
+      "status": "NO_CHANGES",
+      "new_works_inserted": "0",
+      "works_updated": "0",
+      "affiliations_changed": "0",
+      "coverage_changed": "0",
+      "total_silver_works": "300",
+      "gold_refreshed": "false",
+      "message": "Pipeline buscou os dados nas APIs e não encontrou atualizações; camada Gold preservada sem reprocessamento."
     }
   ],
   "landing_works_root": [
@@ -195,7 +220,7 @@
       "path": "/Volumes/workspace/ft_raw/landing/works/year=2026/",
       "name": "year=2026/",
       "size": "0",
-      "modification_time": "1798122923868"
+      "modification_time": "1798124525198"
     }
   ]
 }

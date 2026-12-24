@@ -213,10 +213,13 @@ Você pode executar **tudo de uma vez** pelo Workflow (Seção 3) ou **etapa por
 ## 3. Como executar e validar o fluxo completo (Workflow + Dashboard + Terminal)
 
 ### Opção A — Pela interface do Databricks
-1. **Executar o Workflow:** abra **Workflows → Jobs → `fast-track-dados-pipeline-medalhao`** (`job_id = 593704773841371`) e clique em **Run now** (ou **Run now with different parameters** para testar outro período/tamanho).
-   - Valide na aba **Runs** que todas as **6 caixas do DAG** ficaram verdes (`Succeeded`).
+1. **Executar o Workflow (atualização automatizada com `If/Else`):** abra **Workflows → Jobs → `fast-track-dados-pipeline-medalhao`** (`job_id = 593704773841371`).
+   - O Job já tem um **agendamento diário às 06h (Brasília)** configurado em modo **`PAUSED`** para demonstração (basta clicar em *Unpause* para rodar automaticamente todo dia).
+   - Clique em **Run now**: a tarefa `bronze_para_silver` compara os dados recebidos com `IS DISTINCT FROM` e grava o log em **`workspace.ft_gold.gold_pipeline_execution_log`**.
+   - Se houver novidades (ou se passar `force_gold = true`), a condição **`verificar_novos_dados`** dispara `silver_para_gold` → `governanca_delta` sem perder os dados antigos. Se não houver atualizações, ela registra **`NO_CHANGES`**, pula Gold/Governança (`SKIPPED`) mantendo os dados intactos e fecha o Job como **`SUCCESS`**.
 2. **Abrir o AI/BI Dashboard:** abra **Dashboards → `Producao Cientifica Brasileira - Gold (Medalhao)`**.
-   - Teste o filtro de **Ano** no topo e verifique os 2 KPIs, os 4 gráficos (Evolução Nacional, Regiões IBGE, Top Instituições, Perfil de Colaboração) e a tabela de Temas.
+   - Logo no topo, verifique os KPIs de frescor: **Última Execução da Pipeline (BRT)**, **Data Mais Recente Encontrada nos Dados** e **Status (`UPDATED` / `NO_CHANGES`)**.
+   - No rodapé do painel, confira a tabela **Log de Execuções da Pipeline** (também espelhada no repositório em `databricks/evidencias/logs_execucao_pipeline.json`).
 
 ### Opção B — Pelo terminal (reprodução completa e auditoria automatizada)
 

@@ -39,6 +39,16 @@
       "name": "ds_regional_drivers",
       "displayName": "Fatores da Concentração Regional (Por Estado)",
       "query": "SELECT state_code, state_name, region_name, active_institutions, works_count, works_per_institution, leader_institution_name, leader_concentration_pct, multi_state_collab_pct, avg_citations_per_work FROM workspace.ft_gold.gold_regional_drivers ORDER BY works_count DESC"
+    },
+    {
+      "name": "ds_pipeline_latest",
+      "displayName": "Status da Última Execução da Pipeline",
+      "query": "SELECT date_format(from_utc_timestamp(executed_at_utc, 'America/Sao_Paulo'), 'dd/MM/yyyy HH:mm') AS ultima_execucao_brt, date_format(latest_publication_date, 'dd/MM/yyyy') AS data_mais_recente_dados, status, message FROM workspace.ft_gold.gold_pipeline_execution_log ORDER BY executed_at_utc DESC LIMIT 1"
+    },
+    {
+      "name": "ds_pipeline_log",
+      "displayName": "Histórico de Execuções da Pipeline",
+      "query": "SELECT date_format(from_utc_timestamp(executed_at_utc, 'America/Sao_Paulo'), 'dd/MM/yyyy HH:mm') AS executado_em_brt, date_format(latest_publication_date, 'dd/MM/yyyy') AS data_mais_recente, status, new_works_inserted AS novos, works_updated AS atualizados, total_silver_works AS total_preservado, message AS resumo FROM workspace.ft_gold.gold_pipeline_execution_log ORDER BY executed_at_utc DESC LIMIT 20"
     }
   ],
   "pages": [
@@ -187,6 +197,84 @@
         },
         {
           "widget": {
+            "name": "kpi_ultima_execucao",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline_latest",
+                  "fields": [
+                    { "name": "ultima_execucao_brt", "expression": "`ultima_execucao_brt`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "ultima_execucao_brt", "displayName": "Última Execução (BRT)" }
+              },
+              "frame": { "showTitle": true, "title": "Última Execução da Pipeline (Horário de Brasília)" }
+            }
+          },
+          "position": { "x": 0, "y": 4, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_data_mais_recente",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline_latest",
+                  "fields": [
+                    { "name": "data_mais_recente_dados", "expression": "`data_mais_recente_dados`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "data_mais_recente_dados", "displayName": "Publicação Mais Recente" }
+              },
+              "frame": { "showTitle": true, "title": "Data Mais Recente Encontrada nos Dados" }
+            }
+          },
+          "position": { "x": 2, "y": 4, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
+            "name": "kpi_status_pipeline",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline_latest",
+                  "fields": [
+                    { "name": "status", "expression": "`status`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "counter",
+              "encodings": {
+                "value": { "fieldName": "status", "displayName": "Status" }
+              },
+              "frame": { "showTitle": true, "title": "Status da Última Verificação (UPDATED / NO_CHANGES)" }
+            }
+          },
+          "position": { "x": 4, "y": 4, "width": 2, "height": 2 }
+        },
+        {
+          "widget": {
             "name": "chart_annual_nacional",
             "queries": [
               {
@@ -211,7 +299,7 @@
               "frame": { "showTitle": true, "title": "P1: Evolução do Total Nacional Indexado por Ano" }
             }
           },
-          "position": { "x": 0, "y": 4, "width": 3, "height": 5 }
+          "position": { "x": 0, "y": 6, "width": 3, "height": 5 }
         },
         {
           "widget": {
@@ -239,7 +327,7 @@
               "frame": { "showTitle": true, "title": "P3: Produção Coletada por Macrorregião (IBGE)" }
             }
           },
-          "position": { "x": 3, "y": 4, "width": 3, "height": 5 }
+          "position": { "x": 3, "y": 6, "width": 3, "height": 5 }
         },
         {
           "widget": {
@@ -267,7 +355,7 @@
               "frame": { "showTitle": true, "title": "P2: Principais Instituições Brasileiras no Recorte" }
             }
           },
-          "position": { "x": 0, "y": 9, "width": 3, "height": 6 }
+          "position": { "x": 0, "y": 11, "width": 3, "height": 6 }
         },
         {
           "widget": {
@@ -297,7 +385,7 @@
               "frame": { "showTitle": true, "title": "P5: Perfil de Colaboração Científica por Ano" }
             }
           },
-          "position": { "x": 3, "y": 9, "width": 3, "height": 6 }
+          "position": { "x": 3, "y": 11, "width": 3, "height": 6 }
         },
         {
           "widget": {
@@ -329,7 +417,7 @@
               "frame": { "showTitle": true, "title": "P4: Principais Temas das Produções Científicas" }
             }
           },
-          "position": { "x": 0, "y": 15, "width": 3, "height": 6 }
+          "position": { "x": 0, "y": 17, "width": 3, "height": 6 }
         },
         {
           "widget": {
@@ -359,7 +447,7 @@
               "frame": { "showTitle": true, "title": "P4: Produções por Grande Área (Domínio Científico)" }
             }
           },
-          "position": { "x": 3, "y": 15, "width": 3, "height": 6 }
+          "position": { "x": 3, "y": 17, "width": 3, "height": 6 }
         },
         {
           "widget": {
@@ -401,7 +489,7 @@
               "frame": { "showTitle": true, "title": "P4: Detalhamento dos Principais Temas e Acesso Aberto" }
             }
           },
-          "position": { "x": 0, "y": 21, "width": 6, "height": 6 }
+          "position": { "x": 0, "y": 23, "width": 6, "height": 6 }
         },
         {
           "widget": {
@@ -454,14 +542,56 @@
               }
             }
           },
-          "position": { "x": 0, "y": 27, "width": 4, "height": 7 }
+          "position": { "x": 0, "y": 29, "width": 4, "height": 7 }
         },
         {
           "widget": {
             "name": "insight_conclusao",
             "textbox_spec": "## O que os dados explicam sobre as diferenças regionais\n\n**1. Densidade do ecossistema, não falta de produtividade:** o volume por estado acompanha quase linearmente a quantidade de **instituições ativas** (SP: 56 → 119 trabalhos; RJ: 28 → 59). A média de trabalhos por instituição em estados do Nordeste e Norte (CE: 2,13; PE: 2,17; AM: 3,33) equivale ou supera SP (2,13).\n\n**2. Efeito polo-âncora:** em estados com menos instituições, uma única universidade concentra grande parte da produção (BA e SC: 73%; CE: 71%; DF: 65%). Em polos densos como o RJ, a produção se distribui melhor (27% na líder).\n\n**3. Rede interestadual compensa menor densidade:** Centro-Oeste (67%) e Norte (56%) publicam majoritariamente em coautoria com outros estados (vs. 34% no Sudeste), mantendo citações médias próximas às do Sudeste.\n\n*Limite metodológico: o recorte explica estrutura institucional e colaboração; fatores de orçamento exigiriam cruzar dados de fomento (CAPES/CNPq).*"
           },
-          "position": { "x": 4, "y": 27, "width": 2, "height": 7 }
+          "position": { "x": 4, "y": 29, "width": 2, "height": 7 }
+        },
+        {
+          "widget": {
+            "name": "table_execution_log",
+            "queries": [
+              {
+                "name": "main_query",
+                "query": {
+                  "datasetName": "ds_pipeline_log",
+                  "fields": [
+                    { "name": "executado_em_brt", "expression": "`executado_em_brt`" },
+                    { "name": "data_mais_recente", "expression": "`data_mais_recente`" },
+                    { "name": "status", "expression": "`status`" },
+                    { "name": "novos", "expression": "`novos`" },
+                    { "name": "atualizados", "expression": "`atualizados`" },
+                    { "name": "total_preservado", "expression": "`total_preservado`" },
+                    { "name": "resumo", "expression": "`resumo`" }
+                  ],
+                  "disaggregated": true
+                }
+              }
+            ],
+            "spec": {
+              "version": 2,
+              "widgetType": "table",
+              "rowsPerPage": 10,
+              "displayRowNumbers": false,
+              "encodings": {
+                "columns": [
+                  { "fieldName": "executado_em_brt", "displayName": "Execução (BRT)" },
+                  { "fieldName": "data_mais_recente", "displayName": "Data Mais Recente" },
+                  { "fieldName": "status", "displayName": "Status" },
+                  { "fieldName": "novos", "displayName": "Novos" },
+                  { "fieldName": "atualizados", "displayName": "Atualizados" },
+                  { "fieldName": "total_preservado", "displayName": "Total Silver" },
+                  { "fieldName": "resumo", "displayName": "Log da Execução" }
+                ]
+              },
+              "frame": { "showTitle": true, "title": "Log de Execuções da Pipeline (Atualizações Automatizadas)" }
+            }
+          },
+          "position": { "x": 0, "y": 36, "width": 6, "height": 5 }
         }
       ]
     }
