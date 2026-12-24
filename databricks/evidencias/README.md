@@ -104,3 +104,17 @@ Após **duas execuções completas** do Workflow no mesmo dia (`2026-12-24`), a 
 - **Warehouse ID:** `c9d3d3137b502291`
 - **Metadados exportados:** [`dashboard_evidencia.json`](dashboard_evidencia.json)
 - **Definição versionada:** [`../dashboard/producao_cientifica_br.lvdash.json`](../dashboard/producao_cientifica_br.lvdash.json)
+
+---
+
+## 6. Validação Ponta a Ponta de Todas as Camadas (19/19 checks aprovados)
+
+A auditoria automatizada [`validacao_camadas_completa.json`](validacao_camadas_completa.json) validou ao vivo no SQL Warehouse todos os elos do pipeline (`status: passed`, **19 de 19 verificações aprovadas**):
+
+- **Landing (Volume):** 2 arquivos particionados por entidade em `/Volumes/workspace/ft_raw/landing/<entidade>/year=2026/month=12/day=24/` (`works`, `institutions`, `municipalities`, `coverage_manifest`).
+- **Bronze:** 600 linhas em `ft_bronze.works` distribuídas em 2 `_run_id` distintos, **0** colunas de auditoria nulas (`_ingested_at`, `_source_file`, `_extract_date`, `_run_id`) e 100% dos registros preservando `authorships` aninhado.
+- **Silver (`MERGE INTO` `operationMetrics`):**
+  - Versão 1 (1ª carga): `numTargetRowsInserted = 300`, `numTargetRowsUpdated = 0`, `numOutputRows = 300`.
+  - Versão 4 (2ª carga): `numTargetRowsInserted = 0`, `numTargetRowsUpdated = 300`, `numOutputRows = 300` (idempotência comprovada sem duplicação).
+- **Gold (Star Schema):** `fct_producao_cientifica` com 562 vínculos, 300 trabalhos distintos, soma dos pesos fracionários `sum_fractional_weight = 300.00` e **0 chaves órfãs** contra `dim_tempo`, `dim_instituicao`, `dim_tema` e `dim_geografia`.
+- **AI/BI Dashboard:** todas as **6 consultas dos datasets** (`ds_annual`, `ds_institutions`, `ds_regions`, `ds_states`, `ds_topics`, `ds_collab`) executadas diretamente no SQL Warehouse com retorno válido e não vazio.
