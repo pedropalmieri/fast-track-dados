@@ -1,0 +1,68 @@
+-- Consultas SQL do AI/BI Dashboard sobre a camada Gold (workspace.ft_gold)
+
+-- 1. Evolução anual: total nacional indexado (meta.count) vs. métricas do recorte
+SELECT
+    year,
+    source_available_works,
+    collected_works,
+    round(collection_coverage * 100, 4) AS coverage_pct,
+    round(national_growth_rate * 100, 2) AS national_growth_pct,
+    round(oa_share * 100, 1) AS oa_pct,
+    total_citations,
+    avg_citations_per_work,
+    round(multi_institution_share * 100, 1) AS multi_inst_pct
+FROM workspace.ft_gold.gold_annual_production
+ORDER BY year;
+
+-- 2. Top 15 instituições brasileiras por ano e acumulado
+SELECT
+    year,
+    rank_in_year,
+    institution_name,
+    state_code,
+    region_name,
+    works_count,
+    cumulative_works,
+    total_citations,
+    round(oa_share * 100, 1) AS oa_pct
+FROM workspace.ft_gold.gold_institution_ranking
+WHERE rank_in_year <= 15
+ORDER BY year, rank_in_year, institution_name;
+
+-- 3. Distribuição geográfica por macrorregião e por estado (UF)
+SELECT
+    year,
+    geo_level,
+    location_id,
+    location_name,
+    works_count,
+    institutions_count,
+    round(share_of_collected_works * 100, 1) AS participacao_pct
+FROM workspace.ft_gold.gold_geographic_distribution
+WHERE geo_level IN ('regiao', 'estado')
+ORDER BY year, geo_level, works_count DESC;
+
+-- 4. Top 10 temas principais por ano com proporção de acesso aberto
+SELECT
+    year,
+    rank_in_year,
+    topic_name,
+    topic_domain,
+    works_count,
+    round(oa_share * 100, 1) AS oa_pct,
+    total_citations
+FROM workspace.ft_gold.gold_topic_trends
+WHERE rank_in_year <= 10
+ORDER BY year, rank_in_year, topic_name;
+
+-- 5. Perfil de colaboração multi-institucional e interestadual
+SELECT
+    year,
+    collaboration_type,
+    works_count,
+    round(share_of_collected_works * 100, 1) AS participacao_pct,
+    avg_institutions_per_work,
+    round(oa_share * 100, 1) AS oa_pct,
+    avg_citations_per_work
+FROM workspace.ft_gold.gold_collaboration_network
+ORDER BY year, works_count DESC;
