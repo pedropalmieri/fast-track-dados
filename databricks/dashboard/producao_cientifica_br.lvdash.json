@@ -385,15 +385,98 @@
             "spec": {
               "version": 1,
               "widgetType": "table",
+              "invisibleColumns": [],
+              "allowHTMLByDefault": false,
+              "itemsPerPage": 25,
+              "paginationSize": "default",
+              "condensed": true,
+              "withRowNumber": false,
               "encodings": {
                 "columns": [
-                  { "fieldName": "year", "displayName": "Ano" },
-                  { "fieldName": "rank_in_year", "displayName": "Rank" },
-                  { "fieldName": "topic_name", "displayName": "Tema Principal" },
-                  { "fieldName": "topic_domain", "displayName": "Domínio" },
-                  { "fieldName": "works_count", "displayName": "Trabalhos" },
-                  { "fieldName": "oa_pct", "displayName": "% Acesso Aberto" },
-                  { "fieldName": "total_citations", "displayName": "Citações" }
+                  {
+                    "fieldName": "year",
+                    "displayName": "Ano",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "rank_in_year",
+                    "displayName": "Rank",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "topic_name",
+                    "displayName": "Tema Principal",
+                    "displayAs": "string",
+                    "alignContent": "left",
+                    "allowSearch": true,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "topic_domain",
+                    "displayName": "Domínio",
+                    "displayAs": "string",
+                    "alignContent": "left",
+                    "allowSearch": true,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "works_count",
+                    "displayName": "Trabalhos",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "oa_pct",
+                    "displayName": "% Acesso Aberto",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  },
+                  {
+                    "fieldName": "total_citations",
+                    "displayName": "Citações",
+                    "displayAs": "number",
+                    "alignContent": "right",
+                    "allowSearch": false,
+                    "allowHTML": false,
+                    "highlightLinks": false,
+                    "useMonospaceFont": false,
+                    "preserveWhitespace": false,
+                    "visible": true
+                  }
                 ]
               },
               "frame": { "showTitle": true, "title": "P4: Detalhamento dos Principais Temas e Acesso Aberto" }

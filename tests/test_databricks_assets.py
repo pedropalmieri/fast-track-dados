@@ -48,6 +48,11 @@ class DatabricksAssetsTests(unittest.TestCase):
             self.assertIn("workspace.ft_gold.", dataset["query"])
             self.assertNotIn("ft_bronze", dataset["query"])
             self.assertNotIn("ft_silver", dataset["query"])
+        for page in dash["pages"]:
+            for item in page["layout"]:
+                spec = item["widget"].get("spec", {})
+                if spec.get("widgetType") == "table":
+                    self.assertIn("allowHTMLByDefault", spec)
 
     def test_gold_notebook_defines_star_schema_marts_and_uc_comments(self):
         gold_sql = (ROOT / "databricks/notebooks/04_gold/04_silver_para_gold.sql").read_text(encoding="utf-8")
