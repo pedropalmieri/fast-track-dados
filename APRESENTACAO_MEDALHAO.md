@@ -256,6 +256,18 @@ O objetivo final do painel (fechado no gráfico de dispersão **`gold_regional_d
 3. **Colaboração interestadual como alavanca:** regiões com menos instituições compensam atuando em rede — **66,7%** dos trabalhos do Centro-Oeste e **55,6%** do Norte envolvem coautoria com outros estados (contra **33,5%** no Sudeste), mantendo citações médias próximas às do Sudeste.
 4. **Limite metodológico assumido:** os dados do OpenAlex + IBGE explicam estrutura institucional e colaboração em rede; para medir efeito de orçamento ou bolsas, seria necessário cruzar uma fonte específica de fomento (como CAPES/CNPq).
 
+### Hipóteses explicativas e evoluções futuras (do macro ao micro)
+
+Os resultados acima já mostram **o que acontece** na estrutura institucional do país, mas também abrem perguntas sobre **por que** determinados polos se concentraram em certas regiões. Como OpenAlex e IBGE Localidades não trazem orçamento, bolsas ou renda, deixo registradas as hipóteses que eu testaria nas próximas evoluções — aproveitando a própria Arquitetura Medalhão para plugar novas fontes sem refazer o pipeline:
+
+- **Hipóteses macro para investigar:**
+  - **Fomento estadual e federal:** estados com fundações de amparo bem financiadas (como FAPESP, FAPERJ e FAPEMIG) e maior participação em verbas CAPES/CNPq tendem a sustentar mais laboratórios e continuidade de pesquisa.
+  - **Bolsistas e docentes com dedicação exclusiva:** universidades com mais pesquisadores em dedicação exclusiva têm mais tempo dedicado à pesquisa e maior cadência de publicações relevantes ao ano.
+  - **Escala econômica e demográfica regional:** estados com maior PIB e população tendem a concentrar mais instituições e parceiros locais.
+- **Roadmap natural de evolução dos dados:**
+  1. **Macro enriquecido:** adicionar **IBGE SIDRA** (população e PIB por UF/município → *publicações por milhão de habitantes* e *por PIB*) e **Dados Abertos CAPES (Sucupira) / CNPq** (bolsas e fomento → *publicações por bolsista* e *por R$ investido*) como novas entidades na Landing → Bronze → Silver → Gold.
+  2. **Micro (por universidade e cidade):** aprofundar em uma instituição ou cidade específica cruzando **Censo da Educação Superior / ENADE (INEP)** (docentes em dedicação exclusiva, bolsas de permanência e perfil socioeconômico dos alunos) com **IPCA regional / DIEESE** (custo de vida na cidade do campus).
+
 ---
 
 ## 6. Resumo dos resultados reais validados (`24/12/2026`)
