@@ -18,6 +18,7 @@
     "dashboard_dataset_ds_regions_non_empty": true,
     "dashboard_dataset_ds_states_non_empty": true,
     "dashboard_dataset_ds_topics_non_empty": true,
+    "dashboard_dataset_ds_topic_domains_non_empty": true,
     "dashboard_dataset_ds_collab_non_empty": true
   },
   "details": {
@@ -193,6 +194,25 @@
             "works_count": "2",
             "total_citations": "360",
             "oa_pct": "100.0"
+          }
+        ]
+      },
+      "ds_topic_domains": {
+        "rows": 12,
+        "sample": [
+          {
+            "year": "2023",
+            "topic_domain": "Health Sciences",
+            "works_count": "37",
+            "total_citations": "4014",
+            "oa_pct": "100.0"
+          },
+          {
+            "year": "2023",
+            "topic_domain": "Physical Sciences",
+            "works_count": "32",
+            "total_citations": "3637",
+            "oa_pct": "78.1"
           }
         ]
       },
