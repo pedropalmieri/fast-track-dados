@@ -52,7 +52,9 @@ class DatabricksAssetsTests(unittest.TestCase):
             for item in page["layout"]:
                 spec = item["widget"].get("spec", {})
                 if spec.get("widgetType") == "table":
-                    self.assertIn("allowHTMLByDefault", spec)
+                    self.assertEqual(spec.get("version"), 2)
+                    self.assertTrue(spec.get("encodings", {}).get("columns"))
+                    self.assertTrue(item["widget"].get("queries"))
 
     def test_gold_notebook_defines_star_schema_marts_and_uc_comments(self):
         gold_sql = (ROOT / "databricks/notebooks/04_gold/04_silver_para_gold.sql").read_text(encoding="utf-8")
