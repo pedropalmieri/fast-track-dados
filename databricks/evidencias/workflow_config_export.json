@@ -1,0 +1,126 @@
+{
+  "job_id": 593704773841371,
+  "settings": {
+    "name": "fast-track-dados-pipeline-medalhao",
+    "description": "Pipeline End-to-End Medalhão (Setup -> Ingestão APIs -> Bronze -> Silver MERGE -> Gold -> Governança Delta) no Databricks Free Edition Serverless.",
+    "format": "MULTI_TASK",
+    "max_concurrent_runs": 1,
+    "queue": {
+      "enabled": true
+    },
+    "parameters": [
+      { "name": "catalog", "default": "workspace" },
+      { "name": "raw_schema", "default": "ft_raw" },
+      { "name": "bronze_schema", "default": "ft_bronze" },
+      { "name": "silver_schema", "default": "ft_silver" },
+      { "name": "gold_schema", "default": "ft_gold" },
+      { "name": "start_year", "default": "2023" },
+      { "name": "end_year", "default": "2025" },
+      { "name": "max_pages", "default": "1" },
+      { "name": "per_page", "default": "100" },
+      { "name": "interval", "default": "1.0" },
+      { "name": "extract_date", "default": "" },
+      { "name": "load_mode", "default": "append" }
+    ],
+    "tasks": [
+      {
+        "task_key": "setup_estrutura_uc",
+        "description": "Cria esquemas da Arquitetura Medalhão e Volume Landing no Unity Catalog.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/00_setup/00_criar_estrutura_uc",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "raw_schema": "{{job.parameters.raw_schema}}",
+            "bronze_schema": "{{job.parameters.bronze_schema}}",
+            "silver_schema": "{{job.parameters.silver_schema}}",
+            "gold_schema": "{{job.parameters.gold_schema}}"
+          }
+        }
+      },
+      {
+        "task_key": "ingestao_apis_landing",
+        "depends_on": [{ "task_key": "setup_estrutura_uc" }],
+        "description": "Valida HTTPS e extrai OpenAlex + IBGE salvando JSONs particionados por entidade e ano/mês/dia no Volume.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/01_ingestao/01_ingestao_apis_landing",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "raw_schema": "{{job.parameters.raw_schema}}",
+            "start_year": "{{job.parameters.start_year}}",
+            "end_year": "{{job.parameters.end_year}}",
+            "max_pages": "{{job.parameters.max_pages}}",
+            "per_page": "{{job.parameters.per_page}}",
+            "interval": "{{job.parameters.interval}}",
+            "extract_date": "{{job.parameters.extract_date}}"
+          }
+        }
+      },
+      {
+        "task_key": "landing_para_bronze",
+        "depends_on": [{ "task_key": "ingestao_apis_landing" }],
+        "description": "Lê JSONs brutos do Volume em PySpark e grava tabelas Delta gerenciadas na Bronze com colunas de auditoria.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/02_bronze/02_landing_para_bronze",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "raw_schema": "{{job.parameters.raw_schema}}",
+            "bronze_schema": "{{job.parameters.bronze_schema}}",
+            "extract_date": "{{job.parameters.extract_date}}",
+            "load_mode": "{{job.parameters.load_mode}}"
+          }
+        }
+      },
+      {
+        "task_key": "bronze_para_silver",
+        "depends_on": [{ "task_key": "landing_para_bronze" }],
+        "description": "Limpa, tipa, desaninha, valida qualidade e executa upsert idempotente (MERGE INTO) na camada Silver.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/03_silver/03_bronze_para_silver",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "bronze_schema": "{{job.parameters.bronze_schema}}",
+            "silver_schema": "{{job.parameters.silver_schema}}"
+          }
+        }
+      },
+      {
+        "task_key": "silver_para_gold",
+        "depends_on": [{ "task_key": "bronze_para_silver" }],
+        "description": "Cria tabelas analíticas na Gold respondendo às 5 perguntas de negócio e documenta tabelas/colunas no UC.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/04_gold/04_silver_para_gold",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "silver_schema": "{{job.parameters.silver_schema}}",
+            "gold_schema": "{{job.parameters.gold_schema}}"
+          }
+        }
+      },
+      {
+        "task_key": "governanca_delta",
+        "depends_on": [{ "task_key": "silver_para_gold" }],
+        "description": "Executa DESCRIBE HISTORY, Time Travel (VERSION AS OF), OPTIMIZE/ZORDER, VACUUM e auditoria de comentários no UC.",
+        "run_if": "ALL_SUCCESS",
+        "notebook_task": {
+          "notebook_path": "/Workspace/Users/<usuario>/fast-track-dados-medalhao/databricks/notebooks/05_governanca/05_delta_timetravel_otimizacao",
+          "source": "WORKSPACE",
+          "base_parameters": {
+            "catalog": "{{job.parameters.catalog}}",
+            "silver_schema": "{{job.parameters.silver_schema}}",
+            "gold_schema": "{{job.parameters.gold_schema}}"
+          }
+        }
+      }
+    ]
+  }
+}

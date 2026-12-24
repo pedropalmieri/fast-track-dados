@@ -1,0 +1,101 @@
+{
+  "job_id": 593704773841371,
+  "job_name": "fast-track-dados-pipeline-medalhao",
+  "run_id": 229986421438577,
+  "state": {
+    "life_cycle_state": "TERMINATED",
+    "result_state": "SUCCESS",
+    "state_message": "",
+    "user_cancelled_or_timedout": false
+  },
+  "start_time": 1798118430095,
+  "end_time": 1798118630968,
+  "tasks": [
+    {
+      "task_key": "landing_para_bronze",
+      "depends_on": [
+        {
+          "task_key": "ingestao_apis_landing"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 15000
+    },
+    {
+      "task_key": "setup_estrutura_uc",
+      "depends_on": [],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 8000
+    },
+    {
+      "task_key": "bronze_para_silver",
+      "depends_on": [
+        {
+          "task_key": "landing_para_bronze"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 28000
+    },
+    {
+      "task_key": "ingestao_apis_landing",
+      "depends_on": [
+        {
+          "task_key": "setup_estrutura_uc"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 32000
+    },
+    {
+      "task_key": "silver_para_gold",
+      "depends_on": [
+        {
+          "task_key": "bronze_para_silver"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 46000
+    },
+    {
+      "task_key": "governanca_delta",
+      "depends_on": [
+        {
+          "task_key": "silver_para_gold"
+        }
+      ],
+      "state": {
+        "life_cycle_state": "TERMINATED",
+        "result_state": "SUCCESS",
+        "state_message": "",
+        "user_cancelled_or_timedout": false
+      },
+      "execution_duration": 53000
+    }
+  ]
+}

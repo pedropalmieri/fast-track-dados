@@ -1,0 +1,106 @@
+# Evidências de Execução — Databricks Workflows, Delta Lake e AI/BI Dashboard
+
+Este diretório reúne as evidências reais geradas no **Databricks Free Edition (Serverless)** durante a validação ponta a ponta da Arquitetura Medalhão.
+
+## 1. Configuração e Execuções do Databricks Workflow (Job)
+
+- **Nome do Job:** `fast-track-dados-pipeline-medalhao`
+- **Job ID:** `593704773841371`
+- **Formato:** `MULTI_TASK` (6 tarefas encadeadas em computação Serverless)
+- **Exportação da configuração do Job:** [`workflow_config_export.json`](workflow_config_export.json)
+- **Exportação do último Run concluído com sucesso:** [`workflow_run_evidencia.json`](workflow_run_evidencia.json)
+
+### Histórico de execuções validadas
+
+| Execução | Run ID | Status | Duração total | Objetivo validado |
+|---|---|---|---|---|
+| 1ª execução | `239122077021383` | `TERMINATED / SUCCESS` | 4m 42s | Criação de esquemas/Volume, conectividade HTTPS (OpenAlex + IBGE), carga inicial Bronze/Silver/Gold e governança Delta |
+| 2ª execução | `229986421438577` | `TERMINATED / SUCCESS` | 3m 49s | Reexecução completa comprovando **idempotência do `MERGE INTO`** na Silver e novas versões para **Time Travel** |
+
+### DAG das 6 tarefas executadas com sucesso (`run_id = 229986421438577`)
+
+```mermaid
+flowchart LR
+    T0["setup_estrutura_uc\nSUCCESS"] --> T1["ingestao_apis_landing\nSUCCESS"]
+    T1 --> T2["landing_para_bronze\nSUCCESS"]
+    T2 --> T3["bronze_para_silver\nSUCCESS"]
+    T3 --> T4["silver_para_gold\nSUCCESS"]
+    T4 --> T5["governanca_delta\nSUCCESS"]
+```
+
+---
+
+## 2. Comprovação de Idempotência (`MERGE INTO`) — Bronze vs. Silver
+
+Após **duas execuções completas** do Workflow no mesmo dia (`2026-12-24`), a camada Bronze preservou o histórico de ambas as cargas (`append`), enquanto a camada Silver manteve exatamente a contagem única sem duplicidades graças ao `MERGE INTO` por chave de negócio ([`auditoria_medalhao.json`](auditoria_medalhao.json)):
+
+| Entidade | Bronze após 2 runs (`append`) | Silver após 2 runs (`MERGE`) | Chave de Negócio |
+|---|---:|---:|---|
+| `works` | 600 | **300** | `work_id` |
+| `institutions` | 424 | **212** | `institution_id` |
+| `municipalities` | 11.142 | **5.571** | `municipality_id` |
+| `work_affiliations` | — (gerado via `explode`) | **562** | `(work_id, institution_id)` |
+| `annual_coverage` / `coverage_manifest` | 6 | **3** | `year` |
+
+- **Conciliação geográfica IBGE na Silver (`work_affiliations`):** 100% dos 562 vínculos conciliados (**539** por `correspondencia_exata` e **23** por `correspondencia_uf_traduzida` — `Federal District` → `Distrito Federal`).
+
+---
+
+## 3. Evidência Delta Lake — Histórico e Time Travel (`workspace.ft_silver.works`)
+
+### `DESCRIBE HISTORY workspace.ft_silver.works`
+
+| Versão | Operação | Timestamp (UTC) |
+|---:|---|---|
+| 0 | `CREATE TABLE` | `2026-12-24T13:13:31.175Z` |
+| 1 | `MERGE` (1ª execução) | `2026-12-24T13:13:34.386Z` |
+| 2 | `VACUUM START` | `2026-12-24T13:15:39.521Z` |
+| 3 | `VACUUM END` | `2026-12-24T13:15:40.116Z` |
+| 4 | `MERGE` (2ª execução — idempotente) | `2026-12-24T13:21:42.073Z` |
+| 5 | `VACUUM START` | `2026-12-24T13:23:15.642Z` |
+| 6 | `VACUUM END` | `2026-12-24T13:23:16.178Z` |
+
+### Consulta Time Travel (`VERSION AS OF`)
+
+| Snapshot consultado | Total de trabalhos | Total de citações |
+|---|---:|---:|
+| `VERSION AS OF 0` (criação da tabela) | 0 | 0 |
+| `VERSION AS OF 1` (após 1º `MERGE`) | 300 | 33.172 |
+| Versão atual (após 2º `MERGE` + `VACUUM`) | 300 | 33.172 |
+
+---
+
+## 4. Camada Gold (Star Schema + Marts) e Governança Unity Catalog
+
+| Objeto em `workspace.ft_gold` | Tipo | Linhas |
+|---|---|---:|
+| `dim_tempo` | Dimensão | 3 |
+| `dim_geografia` | Dimensão | 5.571 |
+| `dim_instituicao` | Dimensão | 212 |
+| `dim_tema` | Dimensão | 221 |
+| `fct_producao_cientifica` | Fato | 562 |
+| `gold_annual_production` | Data Mart (P1) | 3 |
+| `gold_institution_ranking` | Data Mart (P2) | 307 |
+| `gold_geographic_distribution` | Data Mart (P3) | 230 |
+| `gold_topic_trends` | Data Mart (P4) | 266 |
+| `gold_collaboration_network` | Data Mart (P5) | 9 |
+
+- **Auditoria de comentários no Unity Catalog (`information_schema`):** **10 de 10 tabelas Gold** com descrição (`COMMENT`) e **47 colunas** documentadas.
+
+### Resultados principais observados em `gold_annual_production` (`2026-12-24`)
+
+| Ano | Total Nacional Indexado (OpenAlex) | Variação YoY Nacional | Recorte Coletado | Acesso Aberto | Citações no Recorte | % Multi-Institucional |
+|---:|---:|---:|---:|---:|---:|---:|
+| 2023 | 306.182 | — | 100 | 93% | 11.995 | 44% |
+| 2024 | 319.802 | +4,45% | 100 | 95% | 13.499 | 47% |
+| 2025 | 319.440 | -0,11% | 100 | 94% | 7.678 | 41% |
+
+---
+
+## 5. AI/BI Dashboard Publicado (Databricks Lakeview)
+
+- **Nome:** `Producao Cientifica Brasileira - Gold (Medalhao)`
+- **Dashboard ID:** `01f1ff9cc9591c72bf0cbd2c46fb9df6`
+- **Warehouse ID:** `c9d3d3137b502291`
+- **Metadados exportados:** [`dashboard_evidencia.json`](dashboard_evidencia.json)
+- **Definição versionada:** [`../dashboard/producao_cientifica_br.lvdash.json`](../dashboard/producao_cientifica_br.lvdash.json)
