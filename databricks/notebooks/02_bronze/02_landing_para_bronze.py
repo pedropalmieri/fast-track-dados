@@ -1,14 +1,14 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # 02 - Camada Bronze (Dados Brutos em Tabelas Delta Gerenciadas)
+# MAGIC # 02 - Camada Bronze (JSONs Brutos para Tabelas Delta Gerenciadas)
 # MAGIC
-# MAGIC Este notebook lê os arquivos JSON armazenados no Volume **Landing/Raw** utilizando **PySpark** e grava como **tabelas Delta gerenciadas** no esquema Bronze:
-# MAGIC - Preserva fielmente a estrutura original dos JSONs (arrays e structs aninhados), sem aplicar regras de negócio.
-# MAGIC - Adiciona colunas técnicas de auditoria em cada registro:
-# MAGIC   - `_ingested_at`: timestamp UTC da ingestão na Bronze
-# MAGIC   - `_source_file`: caminho exato do arquivo JSON no Volume (`_metadata.file_path`)
-# MAGIC   - `_extract_date`: data da partição de extração (`DATE`)
-# MAGIC   - `_run_id`: identificador único da execução
+# MAGIC **Pedro Palmieri.** Aqui eu leio os JSONs do Volume **Landing** com **PySpark** e salvo como **tabelas Delta gerenciadas** em `ft_bronze`:
+# MAGIC - Mantenho a estrutura original intacta (listas e structs aninhados), sem aplicar regra de negócio nesta etapa.
+# MAGIC - Acrescento quatro colunas técnicas de auditoria para saber quando e de onde cada linha veio:
+# MAGIC   - `_ingested_at`: horário UTC da carga na Bronze
+# MAGIC   - `_source_file`: caminho do JSON no Volume (`_metadata.file_path`)
+# MAGIC   - `_extract_date`: data da partição extraída (`DATE`)
+# MAGIC   - `_run_id`: identificador da execução
 
 # COMMAND ----------
 
@@ -36,7 +36,7 @@ from pyspark.sql.types import (
     StructType,
 )
 
-# Reaproveita utilitários compartilhados de validação e resolução de parâmetros em src/.
+# Importo minhas funções auxiliares de src/ para validar nomes e ler widgets/taskValues.
 candidates = [Path.cwd(), *Path.cwd().parents]
 repo_root = next((p for p in candidates if (p / "src" / "databricks_utils.py").exists()), None)
 if repo_root is None:
@@ -85,7 +85,7 @@ print(
 
 # COMMAND ----------
 
-# Schemas explícitos para preservar fielmente os campos brutos das APIs sem inferência instável.
+# Defino os schemas explicitamente para manter o JSON fiel sem depender de inferência automática.
 WORKS_SCHEMA = StructType([
     StructField("id", StringType(), True),
     StructField("display_name", StringType(), True),
@@ -198,7 +198,7 @@ ENTITY_SCHEMAS = {
 
 # COMMAND ----------
 
-# Carrega cada entidade da partição do dia no Volume para a respectiva tabela Delta na Bronze.
+# Carrego cada entidade do Volume para a respectiva tabela Delta na Bronze.
 bronze_counts = {}
 
 for entity, schema in ENTITY_SCHEMAS.items():
@@ -214,7 +214,7 @@ for entity, schema in ENTITY_SCHEMAS.items():
         .json(source_path)
     )
 
-    # Enriquecimento com colunas técnicas de auditoria exigidas pela camada Bronze.
+    # Uso _metadata.file_path (padrão do Unity Catalog) para registrar o arquivo exato de origem.
     bronze_df = raw_df.select(
         "*",
         F.current_timestamp().alias("_ingested_at"),
@@ -236,7 +236,7 @@ for entity, schema in ENTITY_SCHEMAS.items():
 
 # COMMAND ----------
 
-# Propaga run_id e extract_date para a etapa Silver.
+# Repasso run_id e extract_date para a etapa Silver saber qual lote processar.
 dbutils.jobs.taskValues.set(key="run_id", value=run_id)
 dbutils.jobs.taskValues.set(key="extract_date", value=extract_dt.isoformat())
 

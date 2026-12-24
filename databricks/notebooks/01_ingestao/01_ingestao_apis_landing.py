@@ -1,16 +1,16 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # 01 - Ingestão de Dados via API REST para Landing (Unity Catalog Volume)
+# MAGIC # 01 - Ingestão das APIs para a Landing (Volume no Unity Catalog)
 # MAGIC
-# MAGIC Este notebook executa a extração resiliente das APIs públicas via **HTTPS (porta 443)**:
-# MAGIC - **OpenAlex (`/works`, `/works/{id}`, `/institutions`)**: trabalhos científicos com afiliação brasileira, autores/instituições aninhados e contagem nacional oficial (`meta.count`).
-# MAGIC - **IBGE Localidades (`/localidades/municipios`)**: hierarquia oficial de municípios, estados (UFs) e regiões.
+# MAGIC **Pedro Palmieri.** Neste notebook eu consulto as duas APIs públicas em **HTTPS (porta 443)** reaproveitando o cliente HTTP e as regras de coleta que já havia construído em `src/`:
+# MAGIC - **OpenAlex (`/works`, `/works/{id}`, `/institutions`)**: trabalhos ligados a instituições brasileiras, autores/instituições aninhados e contagem oficial do filtro (`meta.count`).
+# MAGIC - **IBGE Localidades (`/localidades/municipios`)**: municípios, estados (UFs) e regiões oficiais.
 # MAGIC
-# MAGIC Os arquivos JSON brutos são salvos no Volume do Unity Catalog particionados por **entidade e data de extração (`year=YYYY/month=MM/day=DD`)** para rastreabilidade completa.
+# MAGIC Guardo os JSONs brutos no Volume organizados por **entidade e data de extração (`year=YYYY/month=MM/day=DD`)** para conseguir rastrear e reprocessar cada coleta sem depender de novas chamadas.
 
 # COMMAND ----------
 
-# Widgets para execução parametrizada (manual ou via Databricks Workflow).
+# Deixo os parâmetros em widgets para rodar manualmente ou receber valores do Workflow.
 dbutils.widgets.text("catalog", "workspace", "Catálogo Unity Catalog")
 dbutils.widgets.text("raw_schema", "ft_raw", "Esquema Landing/Raw")
 dbutils.widgets.text("start_year", "2023", "Ano inicial")
@@ -29,7 +29,7 @@ import sys
 from pathlib import Path
 from uuid import uuid4
 
-# Resolve a raiz do projeto no Databricks Workspace/Repos para reaproveitar módulos de src/.
+# Acho a raiz do projeto no Workspace para importar meus módulos de src/ sem duplicar código.
 candidates = [Path.cwd(), *Path.cwd().parents]
 repo_root = next((p for p in candidates if (p / "src" / "medalhao_ingest.py").exists()), None)
 if repo_root is None:
@@ -62,7 +62,7 @@ api_key = resolve_optional_api_key(
 run_id = uuid4().hex[:12]
 landing_root = Path(f"/Volumes/{catalog}/{raw_schema}/landing")
 
-# Garante que o esquema e o volume Landing existam mesmo em execuções isoladas.
+# Garanto esquema e Volume caso eu rode este notebook sozinho fora do Workflow.
 spark.sql(f"CREATE SCHEMA IF NOT EXISTS {catalog}.{raw_schema}")
 spark.sql(f"CREATE VOLUME IF NOT EXISTS {catalog}.{raw_schema}.landing")
 
@@ -81,7 +81,7 @@ print(
 
 # COMMAND ----------
 
-# Executa validação HTTPS (porta 443), extração paginada/resiliente e gravação particionada no Volume.
+# Testo HTTPS (porta 443), faço a coleta paginada e gravo os JSONs particionados no Volume.
 summary = collect_to_landing(
     config=config,
     landing_root=landing_root,
@@ -94,7 +94,7 @@ print(json.dumps(summary, ensure_ascii=False, indent=2))
 
 # COMMAND ----------
 
-# Publica os metadados da extração como taskValues para encadeamento seguro no Workflow.
+# Passo run_id e extract_date via taskValues para a tarefa Bronze ler exatamente esta extração.
 dbutils.jobs.taskValues.set(key="run_id", value=run_id)
 dbutils.jobs.taskValues.set(key="extract_date", value=extract_date.isoformat())
 dbutils.jobs.taskValues.set(key="landing_root", value=str(landing_root))

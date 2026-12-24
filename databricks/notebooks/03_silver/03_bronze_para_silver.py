@@ -1,12 +1,12 @@
 # Databricks notebook source
 # MAGIC %md
-# MAGIC # 03 - Camada Silver (Limpeza, Tipagem, Desaninhamento, Qualidade e Upsert Idempotente)
+# MAGIC # 03 - Camada Silver (Limpeza, Desaninhamento, Qualidade e Upsert Idempotente)
 # MAGIC
-# MAGIC Este notebook transforma os dados brutos da camada **Bronze** em entidades relacionais limpas e padronizadas (`snake_case`) na camada **Silver**:
-# MAGIC - **Tipagem e limpeza**: datas (`DATE`), contagens (`BIGINT`), acesso aberto (`BOOLEAN`), normalização de textos e descarte de registros sem chave ou com inconsistências críticas.
-# MAGIC - **Desaninhamento**: abertura de arrays e objetos JSON complexos (`authorships`, `institutions`, `primary_topic`, `regiao-imediata`) com PySpark e Spark SQL.
-# MAGIC - **Idempotência e Upsert (`MERGE INTO`)**: reexecuções atualizam registros modificados e inserem apenas novos, sem gerar duplicidades.
-# MAGIC - **Qualidade automatizada**: validação de chaves únicas, nulos obrigatórios, datas, citações e integridade referencial antes de concluir a etapa.
+# MAGIC **Pedro Palmieri.** Nesta etapa eu transformo os dados brutos da **Bronze** em tabelas limpas (`snake_case`) na **Silver**:
+# MAGIC - **Tipagem e limpeza**: converto datas (`DATE`), contagens (`BIGINT`) e acesso aberto (`BOOLEAN`), padronizo textos e descarto registros sem chave ou inconsistentes.
+# MAGIC - **Desaninhamento**: abro `authorships` e `institutions` com `explode` e desaninho a hierarquia de municípios do IBGE.
+# MAGIC - **Idempotência (`MERGE INTO`)**: atualizo registros que já existem e insiro apenas os novos, para conseguir reexecutar o pipeline sem gerar duplicatas.
+# MAGIC - **Qualidade**: rodo checagens automáticas ao final; se alguma regra falhar, paro a execução antes de chegar à Gold.
 
 # COMMAND ----------
 
@@ -22,7 +22,7 @@ import sys
 from pathlib import Path
 from pyspark.sql import Window, functions as F
 
-# Reaproveita utilitários compartilhados de validação e resolução de parâmetros em src/.
+# Importo as funções compartilhadas de src/ para manter o mesmo padrão de validação entre notebooks.
 candidates = [Path.cwd(), *Path.cwd().parents]
 repo_root = next((p for p in candidates if (p / "src" / "databricks_utils.py").exists()), None)
 if repo_root is None:
@@ -58,7 +58,7 @@ def read_bronze(entity: str):
 
 bronze_works = read_bronze("works")
 
-# Mantém a ingestão mais recente por work_id e filtra inconsistências críticas de origem.
+# Fico com a versão mais recente de cada work_id e descarto linhas quebradas já na entrada.
 win_work = Window.partitionBy("id").orderBy(F.col("_ingested_at").desc(), F.col("publication_date").asc())
 
 stg_works = (
@@ -88,7 +88,7 @@ stg_works = (
         F.col("_run_id").alias("last_run_id"),
         F.current_timestamp().alias("updated_at"),
     )
-    # Filtra inconsistências da origem: data inválida, divergência com o ano ou citações negativas.
+    # Não aceito data nula, ano divergente da data nem citação negativa; citação desconhecida continua nula.
     .filter(
         F.col("year").isNotNull()
         & F.col("publication_date").isNotNull()
@@ -177,7 +177,7 @@ WHEN MATCHED THEN UPDATE SET *
 WHEN NOT MATCHED THEN INSERT *
 """)
 
-# Municípios do IBGE com desaninhamento da hierarquia (município -> UF -> região).
+# Desaninho a hierarquia oficial do IBGE (município -> UF -> macrorregião).
 bronze_municipalities = read_bronze("municipalities")
 win_mun = Window.partitionBy("id").orderBy(F.col("_ingested_at").desc())
 
@@ -233,7 +233,7 @@ WHEN NOT MATCHED THEN INSERT *
 
 # COMMAND ----------
 
-# Desaninha authorships e institutions em PySpark e remove duplicatas do mesmo par (work_id, institution_id).
+# Abro authorships -> institutions e agrupo por (work_id, institution_id) para não contar a mesma instituição duas vezes no mesmo trabalho.
 stg_raw_affiliations = (
     bronze_works
     .filter(F.col("id").isNotNull())
@@ -265,7 +265,7 @@ stg_raw_affiliations = (
 )
 stg_raw_affiliations.createOrReplaceTempView("stg_raw_affiliations")
 
-# Cruza trabalho + instituição brasileira + IBGE comparando cidade e UF juntos (evita homônimos).
+# Cruzo cidade e UF juntas para evitar homônimos e traduzo Federal District para Distrito Federal.
 spark.sql(f"""
 CREATE OR REPLACE TEMP VIEW stg_silver_work_affiliations AS
 SELECT

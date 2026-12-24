@@ -1,4 +1,4 @@
-"""Utilitários compartilhados entre notebooks Databricks para widgets, validações e rastreabilidade."""
+"""Funções de apoio que reaproveito entre os notebooks de ingestão, Bronze e Silver."""
 
 import os
 import re
@@ -10,7 +10,7 @@ IDENTIFIER_RE = re.compile(r"^[a-zA-Z_][a-zA-Z0-9_]*$")
 
 
 def find_repo_root(start: Path | None = None, marker: str = "src/medalhao_ingest.py") -> Path:
-    """Localiza a raiz do projeto no Workspace/Repos ou em execução local."""
+    """Procuro a raiz do repositório para conseguir importar src/ tanto no Workspace quanto localmente."""
     base = (start or Path.cwd()).resolve()
     for candidate in (base, *base.parents):
         if (candidate / marker).exists():
@@ -19,7 +19,7 @@ def find_repo_root(start: Path | None = None, marker: str = "src/medalhao_ingest
 
 
 def validate_identifier(value: str, label: str = "identificador") -> str:
-    """Valida nomes de catálogo, esquema ou tabela antes de compor comandos DDL/DML."""
+    """Aceito só nomes simples de catálogo e esquema antes de montar qualquer comando SQL."""
     cleaned = value.strip()
     if not IDENTIFIER_RE.fullmatch(cleaned):
         raise ValueError(f"{label} inválido: {value!r}. Use apenas letras, números e underscore.")
@@ -27,7 +27,7 @@ def validate_identifier(value: str, label: str = "identificador") -> str:
 
 
 def parse_extract_date(raw_value: str | None) -> date:
-    """Converte data ISO YYYY-MM-DD ou retorna a data atual em UTC quando vazio."""
+    """Se eu não preencher a data no widget, uso a data atual em UTC."""
     cleaned = (raw_value or "").strip()
     if not cleaned:
         return datetime.now(timezone.utc).date()
@@ -35,7 +35,7 @@ def parse_extract_date(raw_value: str | None) -> date:
 
 
 def build_partition_subpath(extract_date: date) -> str:
-    """Padroniza o subcaminho temporal Hive-style usado na camada Landing."""
+    """Uso o padrão year/month/day para organizar as extrações no Volume Landing."""
     return f"year={extract_date.year:04d}/month={extract_date.month:02d}/day={extract_date.day:02d}"
 
 
@@ -46,7 +46,7 @@ def resolve_task_param(
     task_value_key: str,
     default: str,
 ) -> str:
-    """Resolve parâmetro seguindo prioridade explícita: widget manual > taskValue do Workflow > padrão."""
+    """Dou prioridade ao widget manual; quando vem vazio, puxo o taskValue da tarefa anterior no Workflow."""
     widget_val = ""
     try:
         widget_val = str(dbutils_obj.widgets.get(widget_name)).strip()
@@ -73,7 +73,7 @@ def resolve_optional_api_key(
     secret_scope: str = "",
     secret_key: str = "",
 ) -> str | None:
-    """Obtém opcionalmente a chave do OpenAlex via Databricks Secrets ou variável de ambiente."""
+    """Busco a chave do OpenAlex só quando configurada em Secrets ou no ambiente, sem fixar nada no código."""
     scope = secret_scope.strip()
     key = secret_key.strip()
     if dbutils_obj is not None and scope and key:

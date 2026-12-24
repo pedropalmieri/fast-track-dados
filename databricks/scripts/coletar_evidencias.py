@@ -1,4 +1,4 @@
-"""Coleta evidências reais do Unity Catalog, Delta Lake (Time Travel) e AI/BI Dashboard."""
+"""Consulto o SQL Warehouse para salvar as evidências reais do Unity Catalog e do Delta Lake."""
 
 import argparse
 import json
@@ -118,7 +118,7 @@ def main() -> int:
 
     evidence = {key: run_sql(args.profile, warehouse_id, sql) for key, sql in queries.items()}
 
-    # Lista os diretórios particionados no Volume Landing.
+    # Confiro também as partições gravadas na raiz do Volume Landing.
     try:
         landing_files = run_sql(
             args.profile,

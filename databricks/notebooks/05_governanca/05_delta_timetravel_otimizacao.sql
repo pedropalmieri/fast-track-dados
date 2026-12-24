@@ -1,12 +1,12 @@
 -- Databricks notebook source
 -- MAGIC %md
--- MAGIC # 05 - Recursos Delta Lake e Governança no Unity Catalog
+-- MAGIC # 05 - Delta Lake e Governança no Unity Catalog
 -- MAGIC
--- MAGIC Este notebook demonstra e aplica os recursos avançados do **Delta Lake** e governança exigidos pelo desafio:
--- MAGIC 1. **Versionamento e Auditoria (`DESCRIBE HISTORY`)**: histórico completo de operações (`CREATE`, `MERGE`, `OPTIMIZE`) nas tabelas Silver e Gold.
--- MAGIC 2. **Time Travel (`VERSION AS OF`)**: consulta explícita comparando a versão inicial (`VERSION AS OF 0`) com a versão atual após operações de upsert/atualização.
--- MAGIC 3. **Otimização de Armazenamento (`OPTIMIZE` e `VACUUM`)**: compactação de pequenos arquivos com `ZORDER BY` nas chaves mais consultadas e gestão de retenção de arquivos antigos (`RETAIN 168 HOURS` — janela recomendada de 7 dias).
--- MAGIC 4. **Documentação no Unity Catalog**: conferência dos comentários registrados nas tabelas e colunas da camada Gold via `information_schema`.
+-- MAGIC **Pedro Palmieri.** Aqui eu confiro o versionamento das tabelas Delta, testo o Time Travel após os `MERGE`, rodo a manutenção de armazenamento e valido os comentários gravados no catálogo:
+-- MAGIC 1. **Histórico (`DESCRIBE HISTORY`)**: acompanho `CREATE`, `MERGE`, `OPTIMIZE` e `VACUUM` na Silver e na Gold.
+-- MAGIC 2. **Time Travel (`VERSION AS OF`)**: comparo a versão inicial (`0`), a versão do primeiro `MERGE` (`1`) e o estado atual para provar rastreabilidade e idempotência.
+-- MAGIC 3. **Manutenção (`OPTIMIZE` e `VACUUM`)**: compacto pequenos arquivos com `ZORDER BY` nas chaves que mais filtro e mantenho 168 horas (7 dias) de retenção no `VACUUM`.
+-- MAGIC 4. **Catálogo**: consulto `information_schema` para confirmar que todas as tabelas e colunas principais da Gold estão comentadas.
 
 -- COMMAND ----------
 
@@ -40,7 +40,7 @@ DESCRIBE HISTORY ${catalog}.${gold_schema}.gold_annual_production;
 -- MAGIC %md
 -- MAGIC ## 5.2. Demonstração de Time Travel (`VERSION AS OF`)
 -- MAGIC
--- MAGIC A consulta abaixo compara a **versão inicial (`VERSION AS OF 0`)** da tabela `silver.works` com o estado **atual** após operações de `MERGE INTO` / reexecução do Workflow. Em uma reexecução com os mesmos dados, a contagem permanece estável (idempotência), enquanto novas execuções ou atualizações de citações preservam o snapshot histórico na versão 0.
+-- MAGIC Aqui eu comparo a **versão inicial (`VERSION AS OF 0`)**, o **primeiro `MERGE` (`VERSION AS OF 1`)** e a **versão atual** de `silver.works`. Em reexecuções com os mesmos dados, a contagem não muda (o `MERGE` é idempotente), enquanto snapshots antigos continuam acessíveis.
 
 -- COMMAND ----------
 
@@ -76,7 +76,7 @@ FROM ${catalog}.${silver_schema}.works;
 
 -- COMMAND ----------
 
--- Compacta pequenos arquivos e organiza a localidade de dados nas chaves de consulta frequente.
+-- Compacto pequenos arquivos e aplico ZORDER nas colunas mais usadas em filtros e joins.
 OPTIMIZE ${catalog}.${silver_schema}.works ZORDER BY (year, work_id);
 OPTIMIZE ${catalog}.${silver_schema}.work_affiliations ZORDER BY (year, institution_id, state_code);
 OPTIMIZE ${catalog}.${gold_schema}.dim_tempo;
@@ -92,7 +92,7 @@ OPTIMIZE ${catalog}.${gold_schema}.gold_collaboration_network;
 
 -- COMMAND ----------
 
--- Aplica limpeza segura respeitando a janela padrão de retenção de 7 dias (168 horas) para preservar Time Travel.
+-- Mantenho a retenção padrão de 7 dias (168 horas) para limpar arquivos antigos sem quebrar o Time Travel.
 VACUUM ${catalog}.${silver_schema}.works RETAIN 168 HOURS;
 VACUUM ${catalog}.${silver_schema}.work_affiliations RETAIN 168 HOURS;
 VACUUM ${catalog}.${gold_schema}.dim_tempo RETAIN 168 HOURS;

@@ -1,8 +1,8 @@
 -- Databricks notebook source
 -- MAGIC %md
--- MAGIC # 00 - Estrutura de Governança no Unity Catalog (Arquitetura Medalhão)
+-- MAGIC # 00 - Estrutura no Unity Catalog (Arquitetura Medalhão)
 -- MAGIC
--- MAGIC Este notebook prepara os esquemas dedicados da **Arquitetura Medalhão** e o **Volume Landing/Raw** no Unity Catalog (`catalog.schema.object`), sem alterar as entregas anteriores do repositório.
+-- MAGIC **Pedro Palmieri.** Aqui eu crio os quatro esquemas da Arquitetura Medalhão e o Volume `landing` dentro do catálogo `workspace`, mantendo intactas as entregas anteriores do repositório.
 -- MAGIC
 -- MAGIC | Camada | Esquema padrão | Finalidade |
 -- MAGIC |---|---|---|
@@ -21,7 +21,7 @@ CREATE WIDGET TEXT gold_schema DEFAULT 'ft_gold';
 
 -- COMMAND ----------
 
--- Cria os esquemas dedicados por camada dentro do catálogo Unity Catalog.
+-- Separei um esquema por camada para deixar clara a evolução dos dados no catálogo.
 CREATE SCHEMA IF NOT EXISTS ${catalog}.${raw_schema}
 COMMENT 'Camada Landing/Raw: armazenamento dos arquivos JSON originais extraídos das APIs OpenAlex e IBGE.';
 
@@ -36,13 +36,13 @@ COMMENT 'Camada Gold: tabelas analíticas de produção científica brasileira p
 
 -- COMMAND ----------
 
--- Cria o Volume gerenciado que recebe os JSONs brutos organizados por entidade e data de extração.
+-- Uso um Volume gerenciado do Unity Catalog em vez de caminhos legados do DBFS.
 CREATE VOLUME IF NOT EXISTS ${catalog}.${raw_schema}.landing
 COMMENT 'Volume de aterrissagem (Landing/Raw) particionado por entidade e year=YYYY/month=MM/day=DD.';
 
 -- COMMAND ----------
 
--- Confirma os esquemas e o volume criados no catálogo.
+-- Confiro no final se os esquemas e o volume foram criados no lugar certo.
 SHOW SCHEMAS IN ${catalog} LIKE 'ft_*';
 
 -- COMMAND ----------

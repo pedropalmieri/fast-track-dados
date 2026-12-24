@@ -1,4 +1,4 @@
-"""Coleta modular para a camada Landing (Unity Catalog Volume) particionada por entidade e data."""
+"""Coleta para a camada Landing no Volume, separada por entidade e data de extração."""
 
 import hashlib
 import os
@@ -14,7 +14,7 @@ ENTITIES = ("works", "institutions", "municipalities", "coverage_manifest")
 
 
 def entity_partition_dir(landing_root: Path, entity: str, extract_date: date) -> Path:
-    """Retorna o caminho particionado por entidade e ano/mês/dia de extração."""
+    """Monto o caminho por entidade e ano/mês/dia para rastrear de qual extração veio cada JSON."""
     if entity not in ENTITIES:
         raise ValueError(f"Entidade desconhecida: {entity}")
     return (
@@ -27,7 +27,7 @@ def entity_partition_dir(landing_root: Path, entity: str, extract_date: date) ->
 
 
 def check_connectivity(client: HttpClient) -> dict[str, str]:
-    """Valida conectividade HTTPS (porta 443) nas APIs OpenAlex e IBGE antes da carga."""
+    """Testo antes se OpenAlex e IBGE respondem em HTTPS (443) para falhar cedo se houver bloqueio de rede."""
     openalex_probe = client.get(f"{OPENALEX}/works", {"per_page": 1, "select": "id"})
     if not isinstance(openalex_probe, dict) or "meta" not in openalex_probe:
         raise ValueError("Resposta inesperada ao testar conectividade com o OpenAlex.")
@@ -50,9 +50,9 @@ def collect_to_landing(
     api_key: str | None = None,
     client: HttpClient | None = None,
 ) -> dict:
-    """Extrai OpenAlex e IBGE com paginação/resiliência e salva JSONs particionados na Landing."""
+    """Coleta OpenAlex e IBGE reaproveitando o cliente HTTP e grava os JSONs brutos na Landing."""
     resolved_key = api_key if api_key is not None else os.getenv("OPENALEX_API_KEY")
-    # Valida período e limites antes de iniciar requisições externas.
+    # Conferi os limites antes de chamar a API para não gastar requisições com período inválido.
     if not 1900 <= config.start_year <= config.end_year < date.today().year:
         raise ValueError("Informe anos completos, entre 1900 e o ano anterior.")
     if config.max_pages < 1 or not 1 <= config.per_page <= 100 or config.interval < 0:
@@ -105,7 +105,7 @@ def collect_to_landing(
     if not works:
         raise ValueError("Nenhum trabalho retornado; a ingestão foi interrompida.")
 
-    # Expande trabalhos com 100+ autores para não perder instituições brasileiras truncadas.
+    # Consulto o registro individual quando a listagem bate 100 autores: a afiliação brasileira pode vir depois.
     expanded = 0
     for work in works:
         if len(work.get("authorships", [])) >= 100:

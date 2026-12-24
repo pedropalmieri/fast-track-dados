@@ -1,4 +1,4 @@
--- Consultas SQL do AI/BI Dashboard sobre a camada Gold (workspace.ft_gold)
+-- Consultas SQL que alimentam meu AI/BI Dashboard sobre a camada Gold (workspace.ft_gold)
 
 -- 1. Evolução anual: total nacional indexado (meta.count) vs. métricas do recorte
 SELECT

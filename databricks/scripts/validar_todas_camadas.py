@@ -1,4 +1,4 @@
-"""Auditoria ponta a ponta de todas as camadas Medalhão, integridade do Star Schema e queries do AI/BI Dashboard."""
+"""Valido de ponta a ponta todas as camadas Medalhão, o Star Schema e as queries reais do AI/BI Dashboard."""
 
 import argparse
 import json
@@ -26,7 +26,7 @@ def main() -> int:
 
     report: dict = {"checks": {}, "details": {}}
 
-    # 1. Camada Landing (Unity Catalog Volume): valida partição por entidade e ano/mês/dia.
+    # 1. Landing: confiro se cada entidade tem arquivo dentro da partição year/month/day.
     landing_files = {}
     for entity in ("works", "institutions", "municipalities", "coverage_manifest"):
         rows = run_sql(args.profile, wh, f"LIST '/Volumes/{c}/ft_raw/landing/{entity}/{part}'")
@@ -34,7 +34,7 @@ def main() -> int:
         report["checks"][f"landing_{entity}_has_files"] = len(rows) >= 1
     report["details"]["landing_files"] = landing_files
 
-    # 2. Camada Bronze: valida colunas de auditoria preenchidas e preservação de estruturas aninhadas.
+    # 2. Bronze: confiro se as colunas de auditoria vieram preenchidas e se authorships continuou aninhado.
     bronze_audit = run_sql(
         args.profile,
         wh,
@@ -52,7 +52,7 @@ def main() -> int:
     report["checks"]["bronze_nested_preserved"] = int(bronze_audit["rows_with_nested_authorships"]) == int(bronze_audit["total_rows"])
     report["checks"]["bronze_multi_run_history"] = int(bronze_audit["distinct_runs"]) >= 2
 
-    # 3. Camada Silver: valida unicidade, idempotência pós-reexecução e métricas do MERGE.
+    # 3. Silver: confiro unicidade, conciliação geográfica e as métricas de cada MERGE no histórico.
     silver_audit = run_sql(
         args.profile,
         wh,
@@ -85,7 +85,7 @@ def main() -> int:
     report["details"]["silver_merge_metrics"] = merge_metrics
     report["checks"]["silver_multiple_merges_recorded"] = len(merge_metrics) >= 2
 
-    # 4. Camada Gold (Star Schema): integridade referencial fato <-> dimensões e soma fracionária.
+    # 4. Gold (Star Schema): confiro zero chaves órfãs e se a soma dos pesos fracionários fecha no total de trabalhos.
     star_audit = run_sql(
         args.profile,
         wh,
@@ -114,7 +114,7 @@ def main() -> int:
         abs(float(star_audit["sum_fractional_weight"]) - int(star_audit["distinct_works_in_fact"])) < 0.05
     )
 
-    # 5. AI/BI Dashboard: executa todas as queries reais dos datasets no SQL Warehouse.
+    # 5. Dashboard: rodo todas as queries reais dos datasets no warehouse para garantir que nenhum gráfico quebra.
     dash = json.loads(DASHBOARD_FILE.read_text(encoding="utf-8"))
     dashboard_results = {}
     for ds in dash["datasets"]:

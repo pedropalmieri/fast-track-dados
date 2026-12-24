@@ -1,25 +1,25 @@
 -- Databricks notebook source
 -- MAGIC %md
--- MAGIC # 04 - Camada Gold (Modelagem Dimensional Star Schema, Marts Analíticos e Governança UC)
+-- MAGIC # 04 - Camada Gold (Star Schema, Tabelas Analíticas e Comentários no Unity Catalog)
 -- MAGIC
--- MAGIC Este notebook constrói a camada **Gold** (`${catalog}.${gold_schema}`) em **Spark SQL**, organizada em duas frentes integradas:
+-- MAGIC **Pedro Palmieri.** Nesta etapa eu monto a camada **Gold** (`${catalog}.${gold_schema}`) em **Spark SQL**, separada em duas partes:
 -- MAGIC
--- MAGIC ### A. Modelagem Dimensional em Estrela (Star Schema)
--- MAGIC - `dim_tempo`: calendário anual com total nacional indexado (`meta.count`) e indicador de completude da coleta.
--- MAGIC - `dim_instituicao`: instituições brasileiras enriquecidas com localização oficial do IBGE e status de correspondência geográfica.
--- MAGIC - `dim_geografia`: hierarquia territorial oficial do IBGE (`municipality_id` → UF → macrorregião).
--- MAGIC - `dim_tema`: catálogo de temas principais de pesquisa e seus domínios científicos.
--- MAGIC - `fct_producao_cientifica`: tabela fato no grão `(work_id, institution_id)` com chaves para todas as dimensões, métricas de citações/acesso aberto, indicadores de colaboração e `work_fractional_weight` (`1 / instituições no trabalho`) para evitar dupla contagem em análises ponderadas.
+-- MAGIC ### A. Modelagem Dimensional (Star Schema)
+-- MAGIC - `dim_tempo`: calendário anual com o total nacional indexado (`meta.count`) e o sinal de completude da coleta.
+-- MAGIC - `dim_instituicao`: instituições brasileiras enriquecidas com localização do IBGE e o status da correspondência.
+-- MAGIC - `dim_geografia`: hierarquia oficial do IBGE (`municipality_id` → UF → macrorregião).
+-- MAGIC - `dim_tema`: temas principais de pesquisa e seus domínios científicos.
+-- MAGIC - `fct_producao_cientifica`: tabela fato no grão `(work_id, institution_id)`. Acrescentei `work_fractional_weight` (`1 / instituições no trabalho`) para permitir somas aditivas sem contar o mesmo trabalho duas vezes.
 -- MAGIC
--- MAGIC ### B. Tabelas Analíticas (Data Marts prontos para BI e AI/BI Dashboard)
--- MAGIC Construídas para responder diretamente a **cinco perguntas de negócio**:
--- MAGIC 1. `gold_annual_production`: Evolução anual nacional vs. métricas do recorte (acesso aberto, citações e colaboração).
--- MAGIC 2. `gold_institution_ranking`: Ranking anual e acumulado das instituições brasileiras.
--- MAGIC 3. `gold_geographic_distribution`: Distribuição territorial por macrorregião, estado (UF) e município.
--- MAGIC 4. `gold_topic_trends`: Principais temas científicos, citações e proporção de acesso aberto.
--- MAGIC 5. `gold_collaboration_network`: Perfil de colaboração científica (instituição única, multi-institucional no mesmo estado e multi-estadual).
+-- MAGIC ### B. Tabelas Analíticas prontas para BI e AI/BI Dashboard
+-- MAGIC Montei cinco tabelas derivadas do Star Schema para responder diretamente às minhas perguntas de negócio:
+-- MAGIC 1. `gold_annual_production`: evolução anual nacional vs. métricas do recorte (acesso aberto, citações e colaboração).
+-- MAGIC 2. `gold_institution_ranking`: ranking anual e acumulado das instituições brasileiras.
+-- MAGIC 3. `gold_geographic_distribution`: distribuição por macrorregião, estado (UF) e município.
+-- MAGIC 4. `gold_topic_trends`: principais temas científicos, citações e taxa de acesso aberto.
+-- MAGIC 5. `gold_collaboration_network`: colaboração por trabalho (instituição única, multi-institucional no mesmo estado e multi-estadual).
 -- MAGIC
--- MAGIC Todas as dimensões, a fato e os marts recebem **descrições (comentários) no Unity Catalog** para descoberta e governança.
+-- MAGIC No fim de cada bloco, deixei `COMMENT` nas tabelas e colunas principais no Unity Catalog.
 
 -- COMMAND ----------
 
@@ -39,7 +39,7 @@ COMMENT 'Camada Gold: modelo dimensional Star Schema e marts analíticos de prod
 
 -- COMMAND ----------
 
--- Dimensão Tempo (granularidade: ano de publicação).
+-- Guardo o ano e o total nacional da API em dim_tempo para não misturar o censo com o recorte.
 CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.dim_tempo
 USING DELTA
 COMMENT 'Dimensão temporal anual com o total nacional indexado informado pela API OpenAlex (meta.count).'
@@ -61,7 +61,7 @@ ALTER TABLE ${catalog}.${gold_schema}.dim_tempo ALTER COLUMN is_complete_collect
 
 -- COMMAND ----------
 
--- Dimensão Geografia (granularidade: município oficial IBGE).
+-- Uso o código oficial do município do IBGE como chave de dim_geografia.
 CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.dim_geografia
 USING DELTA
 COMMENT 'Dimensão geográfica oficial do IBGE com hierarquia de município, estado (UF) e macrorregião.'
@@ -81,7 +81,7 @@ ALTER TABLE ${catalog}.${gold_schema}.dim_geografia ALTER COLUMN region_name COM
 
 -- COMMAND ----------
 
--- Dimensão Instituição (granularidade: instituição brasileira no OpenAlex enriquecida com IBGE).
+-- Consolido a localização da instituição uma única vez para facilitar os filtros no BI.
 CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.dim_instituicao
 USING DELTA
 COMMENT 'Dimensão de instituições brasileiras cadastradas no OpenAlex enriquecidas com localização oficial do IBGE.'
@@ -120,7 +120,7 @@ ALTER TABLE ${catalog}.${gold_schema}.dim_instituicao ALTER COLUMN geo_status CO
 
 -- COMMAND ----------
 
--- Dimensão Tema (granularidade: tema principal do trabalho).
+-- Uso topic_id como chave e gero um hash determinístico quando o tema vem sem ID.
 CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.dim_tema
 USING DELTA
 COMMENT 'Dimensão de temas científicos principais atribuídos pelo OpenAlex aos trabalhos coletados.'

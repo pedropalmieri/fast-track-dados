@@ -1,4 +1,4 @@
-"""Publica notebooks, Workflow (Job) e AI/BI Dashboard no Databricks usando a CLI autenticada."""
+"""Uso a Databricks CLI autenticada para subir os notebooks, atualizar o Workflow e publicar o AI/BI Dashboard."""
 
 import argparse
 import base64
@@ -37,7 +37,7 @@ def upload_project_files(profile: str, workspace_root: str) -> None:
     run_cli(profile, "workspace", "mkdirs", f"{workspace_root}/src", parse_json=False)
     run_cli(profile, "workspace", "mkdirs", f"{workspace_root}/databricks/notebooks", parse_json=False)
 
-    # Envia módulos Python compartilhados (sem __pycache__).
+    # Subo os módulos de src/ que os notebooks reaproveitam (ignorando __pycache__).
     for py_file in sorted((ROOT / "src").glob("*.py")):
         target = f"{workspace_root}/src/{py_file.name}"
         content_b64 = base64.b64encode(py_file.read_bytes()).decode("ascii")
@@ -49,7 +49,7 @@ def upload_project_files(profile: str, workspace_root: str) -> None:
         }
         run_cli(profile, "api", "post", "/api/2.0/workspace/import", "--json", json.dumps(payload))
 
-    # Envia os notebooks organizados por camada preservando o tipo PYTHON/SQL.
+    # Subo cada notebook na sua pasta por camada, respeitando a linguagem PYTHON ou SQL.
     for nb in sorted((ROOT / "databricks/notebooks").rglob("*")):
         if nb.is_dir() or nb.suffix not in {".py", ".sql"}:
             continue
@@ -129,7 +129,7 @@ def resolve_warehouse_id(profile: str) -> str:
 
 
 def deploy_dashboard(profile: str, workspace_root: str) -> dict:
-    """Cria ou atualiza o AI/BI Dashboard nativo via Lakeview API e o publica no SQL Warehouse."""
+    """Crio ou atualizo o AI/BI Dashboard pela API Lakeview e publico ligado ao meu SQL Warehouse."""
     parent_path = f"{workspace_root}/databricks/dashboard"
     run_cli(profile, "workspace", "mkdirs", parent_path, parse_json=False)
     warehouse_id = resolve_warehouse_id(profile)
