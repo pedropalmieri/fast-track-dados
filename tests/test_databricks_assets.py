@@ -1,4 +1,5 @@
 import json
+import re
 import unittest
 from pathlib import Path
 
@@ -100,6 +101,33 @@ class DatabricksAssetsTests(unittest.TestCase):
         evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
         self.assertEqual(evidence["status"], "passed")
         self.assertTrue(all(evidence["checks"].values()))
+
+    def test_workflow_export_matches_job_definition(self):
+        job_spec = json.loads((ROOT / "databricks/workflows/pipeline_medalhao_job.json").read_text(encoding="utf-8"))
+        exported = json.loads((ROOT / "databricks/evidencias/workflow_config_export.json").read_text(encoding="utf-8"))
+        self.assertEqual(
+            [t["task_key"] for t in job_spec["tasks"]],
+            [t["task_key"] for t in exported["settings"]["tasks"]],
+        )
+        self.assertEqual(job_spec["schedule"], exported["settings"]["schedule"])
+
+    def test_markdown_relative_links_exist(self):
+        docs = (
+            ROOT / "README.md",
+            ROOT / "APRESENTACAO_MEDALHAO.md",
+            ROOT / "docs/arquitetura/MEDALHAO_DATABRICKS.md",
+            ROOT / "databricks/evidencias/README.md",
+        )
+        for doc in docs:
+            text = doc.read_text(encoding="utf-8")
+            for match in re.finditer(r"\[[^\]]+\]\(([^)#]+)", text):
+                target = match.group(1).strip()
+                if target.startswith(("http://", "https://", "mailto:")):
+                    continue
+                self.assertTrue(
+                    (doc.parent / target).resolve().exists(),
+                    f"Link quebrado em {doc.name}: {target}",
+                )
 
 
 if __name__ == "__main__":
