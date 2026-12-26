@@ -12,13 +12,14 @@ Neste documento eu registro o desenho técnico da evolução do meu projeto [`fa
 
 Instituições brasileiras publicam centenas de milhares de trabalhos científicos por ano, mas os dados de produção acadêmica (OpenAlex) e os códigos oficiais de território brasileiro (IBGE) vivem em fontes separadas e com estruturas aninhadas complexas.
 
-Este pipeline integra as duas fontes para responder a **cinco perguntas de negócio**:
+Neste pipeline eu integro as duas fontes para responder a **seis perguntas de negócio**:
 
 1. **Evolução anual (`gold_annual_production`):** Como varia o total nacional de trabalhos indexados no Brasil (`meta.count` do OpenAlex) por ano e qual o perfil de acesso aberto, citações e colaboração no recorte coletado?
 2. **Ranking institucional (`gold_institution_ranking`):** Quais instituições brasileiras lideram a produção científica (contagem integral, fracionada e acumulada), impacto em citações e acesso aberto?
 3. **Distribuição territorial (`gold_geographic_distribution`):** Como os trabalhos coletados se distribuem entre macrorregiões, estados (UFs) e municípios oficiais do IBGE?
-4. **Tendências temáticas (`gold_topic_trends`):** Quais temas científicos principais concentram mais trabalhos por ano e qual sua taxa de acesso aberto?
+4. **Tendências temáticas (`gold_topic_trends`):** Quais temas científicos principais e grandes áreas concentram mais trabalhos por ano e qual sua taxa de acesso aberto?
 5. **Rede de colaboração (`gold_collaboration_network`):** Qual a proporção de trabalhos produzidos por uma única instituição versus colaborações multi-institucionais (mesmo estado) e interestaduais?
+6. **Fatores regionais (`gold_regional_drivers`):** Qual a relação entre volume de publicações, densidade de instituições ativas, concentração na universidade líder e colaboração interestadual por estado?
 
 ---
 
@@ -61,7 +62,7 @@ flowchart LR
 
         subgraph GOLD["Camada Gold (workspace.ft_gold - Delta + UC Comments)"]
             G1["Star Schema:\ndim_tempo, dim_geografia,\ndim_instituicao, dim_tema,\nfct_producao_cientifica"]
-            G2["Data Marts (BI):\ngold_annual_production,\ngold_institution_ranking,\ngold_geographic_distribution,\ngold_topic_trends,\ngold_collaboration_network"]
+            G2["Data Marts & Logs (BI):\ngold_annual_production, gold_institution_ranking,\ngold_geographic_distribution, gold_topic_trends,\ngold_collaboration_network, gold_regional_drivers,\ngold_pipeline_execution_log, gold_pipeline_step_log"]
         end
     end
 
@@ -210,7 +211,7 @@ erDiagram
 | **Silver** | `ft_silver.annual_coverage` | `year` | `MERGE INTO` idempotente |
 | **Gold** | `dim_tempo`, `dim_geografia`, `dim_instituicao`, `dim_tema`, `fct_producao_cientifica` | Chaves dimensionais + `(work_id, institution_key)` | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
 | **Gold** | `gold_annual_production`, `gold_institution_ranking`, `gold_geographic_distribution`, `gold_topic_trends`, `gold_collaboration_network`, `gold_regional_drivers` | Granularidade analítica por mart | `CREATE OR REPLACE TABLE` + comentários Unity Catalog |
-| **Gold (Log)** | `gold_pipeline_execution_log` | `run_id` + `executed_at_utc` | Delta `append` gravado pela Silver em toda verificação (`UPDATED` / `NO_CHANGES`) |
+| **Gold (Logs)** | `gold_pipeline_execution_log`, `gold_pipeline_step_log` | `run_id` + timestamp UTC | Delta `append` gravando resumo por execução (`UPDATED`/`NO_CHANGES`) e detalhes por camada/etapa (`SUCCESS`/`WARNING`/`FAILED`) |
 
 ---
 
@@ -225,12 +226,12 @@ erDiagram
    - **Silver (`03_bronze_para_silver.py`):** `check_rejection_threshold` bloqueia a carga se mais de 20% dos trabalhos forem descartados por inconsistência; guardrail geográfico alerta se > 10% ficarem sem município IBGE e bloqueia se > 50%; valida unicidade de chaves, datas, citações e integridade referencial antes de liberar a Gold.
 3. **Versionamento e Time Travel (`05_delta_timetravel_otimizacao.sql`):**
    - `DESCRIBE HISTORY` auditando criação, `MERGE INTO`, `OPTIMIZE` e `VACUUM`.
-   - Consulta explícita comparando `VERSION AS OF 0` contra a versão atual de `ft_silver.works`, comprovando rastreabilidade histórica e idempotência após múltiplas execuções.
-3. **Otimização e Retenção:**
+   - Consulta explícita comparando `VERSION AS OF 0`, `VERSION AS OF 1` e a versão atual de `ft_silver.works`, comprovando rastreabilidade histórica e idempotência após múltiplas execuções.
+4. **Otimização e Retenção:**
    - `OPTIMIZE ... ZORDER BY (...)` nas chaves de filtro/junção mais usadas na Silver e na Gold.
    - `VACUUM ... RETAIN 168 HOURS` (7 dias), equilibrando limpeza de arquivos órfãos e preservação segura do Time Travel.
-4. **Catálogo Documentado:**
-   - Todas as tabelas e colunas principais da Gold possuem `COMMENT` no Unity Catalog, auditáveis via `workspace.information_schema.tables` e `workspace.information_schema.columns`.
+5. **Catálogo Documentado:**
+   - Todas as **13 tabelas Gold** e suas **53 colunas principais** possuem `COMMENT` no Unity Catalog, auditáveis via `workspace.information_schema.tables` e `workspace.information_schema.columns`.
 
 ---
 
