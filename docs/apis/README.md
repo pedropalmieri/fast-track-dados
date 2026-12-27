@@ -1,6 +1,6 @@
 # APIs, cruzamento dos dados e escolha dos Parquets
 
-Este guia acompanha a entrega Databricks `267adc0cb454`: o Python coleta, o Databricks SQL transforma e as cinco tabelas Delta são exportadas para Parquet. Para executar ou consultar o resultado, veja o [README principal](../../README.md). O [guia da primeira implementação](../../GUIA_PASSO_A_PASSO.md) é histórico.
+Este guia documenta os contratos das APIs usados desde a entrega Databricks `267adc0cb454` (onde o Python coletava, o Databricks SQL transformava e exportava Parquets). Na entrega final com Arquitetura Medalhão no Databricks, continuo usando as mesmas APIs e regras de cruzamento, agora com ingestão em Volume, tabelas Delta e Star Schema descritos em [docs/arquitetura/MEDALHAO_DATABRICKS.md](../arquitetura/MEDALHAO_DATABRICKS.md) e no [README principal](../../README.md). O [guia da primeira implementação](../../GUIA_PASSO_A_PASSO.md) é histórico.
 
 Conferi as consultas e a documentação oficial em **22/11/2026**. Como as APIs podem mudar, mostro nos exemplos JSON apenas os campos que usei, não toda a resposta de cada serviço.
 
