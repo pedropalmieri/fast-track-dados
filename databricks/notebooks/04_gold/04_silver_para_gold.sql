@@ -12,13 +12,13 @@
 -- MAGIC - `fct_producao_cientifica`: tabela fato no grão `(work_id, institution_id)`. Acrescentei `work_fractional_weight` (`1 / instituições no trabalho`) para permitir somas aditivas sem contar o mesmo trabalho duas vezes.
 -- MAGIC
 -- MAGIC ### B. Tabelas Analíticas prontas para BI e AI/BI Dashboard
--- MAGIC Montei cinco tabelas derivadas do Star Schema para responder diretamente às minhas perguntas de negócio:
+-- MAGIC Montei seis tabelas derivadas do Star Schema para responder diretamente às minhas perguntas de negócio:
 -- MAGIC 1. `gold_annual_production`: evolução anual nacional vs. métricas do recorte (acesso aberto, citações e colaboração).
 -- MAGIC 2. `gold_institution_ranking`: ranking anual e acumulado das instituições brasileiras.
 -- MAGIC 3. `gold_geographic_distribution`: distribuição por macrorregião, estado (UF) e município.
 -- MAGIC 4. `gold_topic_trends`: principais temas científicos, citações e taxa de acesso aberto.
 -- MAGIC 5. `gold_collaboration_network`: colaboração por trabalho (instituição única, multi-institucional no mesmo estado e multi-estadual).
--- MAGIC 6. `gold_regional_drivers`: síntese por estado e região ligando volume de publicações à densidade de instituições ativas, concentração na universidade líder, colaboração interestadual e impacto médio.
+-- MAGIC 6. `gold_regional_drivers`: resumo por estado e região ligando volume de publicações à quantidade de instituições ativas, concentração na universidade líder, colaboração interestadual e citações médias.
 -- MAGIC
 -- MAGIC No fim de cada bloco, deixei `COMMENT` nas tabelas e colunas principais no Unity Catalog.
 
