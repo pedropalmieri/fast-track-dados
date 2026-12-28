@@ -1,4 +1,4 @@
-"""Logs estruturados e guardrails de contrato/qualidade que uso em todas as camadas do pipeline."""
+"""Logs estruturados e checagens de contrato e qualidade que uso em todas as camadas do pipeline."""
 
 import json
 import re
@@ -16,7 +16,7 @@ class ApiContractError(ValueError):
 
 
 class DataQualityGuardrailError(ValueError):
-    """Disparo quando um guardrail de qualidade ou volume impede a propagação dos dados."""
+    """Disparo quando uma trava de qualidade ou volume impede de seguir com os dados."""
 
 
 def sanitize_message(text: str) -> str:
@@ -162,7 +162,7 @@ def check_rejection_threshold(
     }
     if records_out <= 0 or ratio > max_rejection_ratio:
         raise DataQualityGuardrailError(
-            f"Guardrail acionado em {entity}: {rejected}/{records_in} descartados ({ratio:.1%} > {max_rejection_ratio:.0%})."
+            f"Trava de qualidade acionada em {entity}: {rejected}/{records_in} descartados ({ratio:.1%} > {max_rejection_ratio:.0%})."
         )
     return summary
 

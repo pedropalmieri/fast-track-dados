@@ -495,7 +495,7 @@ silver_counts = {
 
 failed = {name: val for name, val in checks.items() if val != 0}
 
-# Guardrail de conciliação geográfica IBGE: alerto acima de 10% sem município e bloqueio acima de 50%.
+# Trava de conciliação geográfica IBGE: aviso acima de 10% sem município e bloqueio acima de 50%.
 geo_stats = spark.sql(f"""
     SELECT
         count(*) AS total_aff,

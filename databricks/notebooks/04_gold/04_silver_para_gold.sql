@@ -541,7 +541,7 @@ ALTER TABLE ${catalog}.${gold_schema}.gold_collaboration_network ALTER COLUMN av
 
 CREATE OR REPLACE TABLE ${catalog}.${gold_schema}.gold_regional_drivers
 USING DELTA
-COMMENT 'Síntese por estado e região relacionando volume de publicações à densidade de instituições ativas, concentração na instituição líder, colaboração interestadual e citações médias.'
+COMMENT 'Resumo por estado e região ligando volume de publicações à quantidade de instituições ativas, concentração na instituição líder, colaboração interestadual e citações médias.'
 AS
 WITH base AS (
     SELECT
@@ -623,7 +623,7 @@ ORDER BY works_count DESC, w.state_code;
 
 ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN active_institutions COMMENT 'Quantidade de instituições brasileiras distintas com produção no estado no recorte.';
 ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN works_per_institution COMMENT 'Média de trabalhos distintos por instituição ativa no estado.';
-ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN leader_concentration_pct COMMENT 'Percentual dos trabalhos do estado ligados à sua instituição líder (efeito polo-âncora).';
+ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN leader_concentration_pct COMMENT 'Percentual dos trabalhos do estado ligados à sua instituição líder.';
 ALTER TABLE ${catalog}.${gold_schema}.gold_regional_drivers ALTER COLUMN multi_state_collab_pct COMMENT 'Percentual dos trabalhos do estado produzidos em coautoria com instituições de outros estados.';
 
 -- COMMAND ----------

@@ -83,7 +83,7 @@ SELECT
 FROM workspace.ft_gold.gold_collaboration_network
 ORDER BY year, works_count DESC;
 
--- 6. Síntese final: fatores estruturais da concentração regional por estado
+-- 6. Conclusão final: o que ajuda a explicar a concentração regional por estado
 SELECT
     state_code,
     state_name,
@@ -98,7 +98,7 @@ SELECT
 FROM workspace.ft_gold.gold_regional_drivers
 ORDER BY works_count DESC;
 
--- 7. Observabilidade: última execução da pipeline, data mais recente nos dados e histórico de logs
+-- 7. Acompanhamento: última execução da pipeline, data mais recente nos dados e histórico de logs
 SELECT
     date_format(from_utc_timestamp(executed_at_utc, 'America/Sao_Paulo'), 'dd/MM/yyyy HH:mm') AS executado_em_brt,
     date_format(latest_publication_date, 'dd/MM/yyyy') AS data_mais_recente,

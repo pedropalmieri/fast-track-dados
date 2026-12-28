@@ -88,7 +88,7 @@ log.emit(
 
 # COMMAND ----------
 
-# Testo HTTPS (porta 443), faço a coleta paginada com guardrails de contrato e gravo os JSONs no Volume.
+# Testo HTTPS (porta 443), faço a coleta paginada conferindo o formato das APIs e gravo os JSONs no Volume.
 started = time.monotonic()
 try:
     summary = collect_to_landing(

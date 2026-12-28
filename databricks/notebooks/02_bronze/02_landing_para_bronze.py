@@ -202,7 +202,7 @@ ENTITY_SCHEMAS = {
 
 # COMMAND ----------
 
-# Carrego cada entidade do Volume para a respectiva tabela Delta na Bronze com guardrail de volume.
+# Carrego cada entidade do Volume para a respectiva tabela Delta na Bronze conferindo o volume mínimo.
 bronze_counts = {}
 log = PipelineLogger("bronze", run_id)
 MIN_EXPECTED_ROWS = {"works": 1, "institutions": 1, "municipalities": 5500, "coverage_manifest": 1}
