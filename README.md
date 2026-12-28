@@ -1,6 +1,6 @@
 # Produção científica brasileira com Python, PySpark e Databricks (Arquitetura Medalhão)
 
-Este repositório reúne a minha entrega final do **Fast Track 3 - Engenharia de Dados (Tiller Petrobras / Compass UOL)**. Evoluí o projeto que eu já tinha aqui para um pipeline completo rodando no **Databricks Free Edition (Serverless)**, com ingestão de APIs REST, Arquitetura Medalhão (Landing/Raw, Bronze, Silver e Gold), Delta Lake, Unity Catalog, Workflows e AI/BI Dashboard.
+Este repositório reúne a minha entrega final do **Fast Track 3 - Engenharia de Dados (Tiller Petrobras / Compass UOL)**. Comecei este projeto lá atrás testando o cruzamento entre OpenAlex e IBGE localmente com DuckDB (mantive o registro em [GUIA_PASSO_A_PASSO.md](GUIA_PASSO_A_PASSO.md) e [APRENDIZADOS.md](APRENDIZADOS.md)), depois passei a transformar os dados no Databricks SQL e agora levei o pipeline inteiro para o **Databricks Free Edition (Serverless)**, aplicando Arquitetura Medalhão (Landing/Raw, Bronze, Silver e Gold), Delta Lake, Unity Catalog, Workflows e AI/BI Dashboard.
 
 **Autor: Pedro Palmieri.**
 

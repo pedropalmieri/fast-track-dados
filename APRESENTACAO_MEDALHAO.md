@@ -271,7 +271,18 @@ Os números acima mostram o que acontece na distribuição das instituições, m
 
 ---
 
-## 5. Resumo dos resultados validados (`24/12/2026`)
+## 5. Problemas que encontrei na prática e como resolvi
+
+Assim como fiz no [APRENDIZADOS.md](APRENDIZADOS.md) na primeira versão do projeto, deixei anotados aqui os principais perrengues que apareceram enquanto eu montava a versão Medalhão no Databricks:
+
+1. **Corte de 100 autores na listagem do OpenAlex:** a rota `/works` só devolve os 100 primeiros autores. Em artigos grandes com vários países, a instituição brasileira podia ficar depois desse limite. Mantive no `src/medalhao_ingest.py` a regra de consultar `GET /works/{id}` sempre que o trabalho bate 100 autores.
+2. **Brasília sem correspondência no cruzamento com o IBGE:** o OpenAlex traz `Federal District`, enquanto o IBGE usa `Distrito Federal`. Em vez de apagar essas linhas na Silver, traduzi esse caso de forma explícita e marquei como `correspondencia_uf_traduzida`, fechando 100% dos 562 vínculos.
+3. **Reprocessamento desnecessário da Gold quando nada mudou:** nas primeiras reexecuções do `MERGE INTO` na Silver, o comando atualizava as 300 linhas mesmo sem mudança nos valores. Ajustei o `MERGE` para comparar os campos de negócio com `IS DISTINCT FROM` e liguei o resultado (`has_changes`) na condição `If/Else` do Workflow; agora, quando a coleta não traz novidade, o Job registra `NO_CHANGES`, preserva a Gold e termina como `SUCCESS`.
+4. **Erro nas tabelas do AI/BI Dashboard (Lakeview):** quando importei o painel com o formato antigo de tabela (`version: 1`), o Databricks acusou `spec must have required property 'allowHTMLByDefault'` e depois mostrou a tabela vazia (`Select fields to visualize`). Reescrevi os widgets de tabela diretamente no formato nativo `version: 2` (`encodings.columns`) e acrescentei um teste em `tests/test_databricks_assets.py` para não regredir.
+
+---
+
+## 6. Resumo dos resultados validados (`24/12/2026`)
 
 | Item verificado | Resultado encontrado |
 |---|---|
